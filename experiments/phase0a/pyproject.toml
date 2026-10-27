@@ -1,0 +1,16 @@
+[project]
+name = "phase0a"
+version = "0.0.0"
+description = "Phase 0a: Qwen3-VL-Embedding の品質・速度検証用の使い捨てスクリプト"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "sentence-transformers[image]>=5.4",
+    "transformers>=4.57",
+    "torch>=2.8",
+    "pillow>=11",
+    "pillow-heif>=1.0",
+    "numpy>=2",
+]
+
+[tool.uv]
+package = false
