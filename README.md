@@ -1,0 +1,47 @@
+# Visual Search Lab
+
+自分の写真ライブラリを自然言語（日本語）で検索できる、セルフホスト型の画像検索システム。
+
+Kubernetes / GPU推論 / ベクトル検索 / AWS / CI/CD / 運用 を、**自分が実際に使い続けるサービス**を題材に学ぶための個人プロジェクトです。
+
+> **現在のステータス: 仕様策定中**（アプリケーションコード・インフラコードはまだありません）
+
+## コンセプト
+
+- iPhoneで撮りためた約3万枚の写真（旅行・食事・書類など）を「京都で食べた抹茶パフェ」「去年の健康診断の書類」のような言葉で探せるようにする
+- 画像のEmbeddingは [Qwen3-VL-Embedding](https://huggingface.co/Qwen)（2Bを第一候補）で生成し、Qdrantで近傍検索する
+- GPUは**インデックス作成時だけ**一時的に起動し、検索はCPUで行う。サーバー全体も使う時だけ起動してコストを抑える
+- インターネットには公開せず、Tailscaleの閉域網からiPhone / Macでアクセスする
+
+## 構成の概要
+
+```
+[iPhone / Mac] ──Tailscale──▶ CPUノード（k3s server・使う時だけ起動）
+                                ├─ web (React SPA) / api (FastAPI)
+                                ├─ query-embedder (Qwen3-VL-Embedding-2B, CPU)
+                                ├─ Qdrant / PostgreSQL (EBS)
+                              GPUノード（k3s agent・インデックス時だけ作成→削除）
+                                └─ indexer (Qwen3-VL-Embedding-2B, GPU)
+                              Amazon S3（原本・サムネイル・モデル重み・バックアップ）
+```
+
+詳細は [docs/architecture.md](docs/architecture.md) を参照してください。
+
+## ドキュメント
+
+| ドキュメント | 内容 |
+|---|---|
+| [docs/requirements.md](docs/requirements.md) | 機能要件・非機能要件・MVPスコープ |
+| [docs/architecture.md](docs/architecture.md) | コンポーネント・データフロー・状態遷移 |
+| [docs/tech-stack.md](docs/tech-stack.md) | 技術選定と採用理由 |
+| [docs/infrastructure.md](docs/infrastructure.md) | AWS / Kubernetesの構成・費用見積もり |
+| [docs/evaluation.md](docs/evaluation.md) | 検索品質の評価方針・評価セット |
+| [docs/roadmap.md](docs/roadmap.md) | Phase 0〜の開発計画 |
+| [docs/decisions/](docs/decisions/) | 設計判断の記録（ADR） |
+
+## 表記ルール
+
+ドキュメント中の以下のマーカーは情報の確度を表します。
+
+- **[要確認]**: 公式ドキュメントで確認が必要な情報（料金・モデル仕様など変わり得るもの）
+- **[推測]**: 実測が必要な見積もり
