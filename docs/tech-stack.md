@@ -11,8 +11,8 @@
 
 | 領域 | 採用 | 状態 | 理由・備考 | ADR |
 |---|---|---|---|---|
-| Embeddingモデル | Qwen3-VL-Embedding-2B | 仮 | 検索をCPUで行うため。8BはCPU推論が重く、8Bと2Bのベクトル空間は互換性がない。8Bは品質比較のためだけに評価 | [0002](decisions/0002-embedding-model-2b.md) |
-| 推論実装 | Hugging Face Transformers（PyTorch） | 仮 | まずは公式実装で動かす。vLLM・ONNX等の最適化は必要になってから | ― |
+| Embeddingモデル | Qwen3-VL-Embedding-2B | 仮 | 2048次元（64〜2048で可変, MRL）、Apache-2.0、sentence-transformers対応（モデルカードで確認済み）。検索をCPUで行うため。8BはCPU推論が重く、8Bと2Bのベクトル空間は互換性がない。8Bは品質比較のためだけに評価 | [0002](decisions/0002-embedding-model-2b.md) |
+| 推論実装 | sentence-transformers（PyTorch） | 仮 | モデルカードで公式にサポートされている。vLLM・ONNX等の最適化は必要になってから | ― |
 | バックエンド | FastAPI（Python） | 確定 | 推論コードと言語を揃えられる | ― |
 | フロントエンド | React + Vite + TypeScript（SPA, PWA） | 確定 | 画像グリッド・一括アップロードを作りやすい。静的配信でk8s上もシンプル。SSRは不要なのでNext.jsは過剰 | [0005](decisions/0005-frontend-react-spa.md) |
 | ベクトルDB | Qdrant | 確定 | エイリアスによるblue/green再インデックス、payloadフィルタ、スナップショット | ― |
@@ -27,8 +27,8 @@
 | クラウド | AWS（東京リージョン） | 仮 | 個人写真を国内に置く。GPUのSpot在庫は要確認 | ― |
 | CI/CD | GitHub Actions | 仮 | 未議論 | ― |
 | GitOps | Argo CD | 将来 | Phase 4以降 | ― |
-| IaC | Terraform / OpenTofu | 未決定 | 未議論 | ― |
-| コンテナレジストリ | GHCR / Amazon ECR | 未決定 | 未議論 | ― |
+| IaC | Terraform | 確定 | 情報量が多く学習の汎用性が高い。必要ならOpenTofuへ移行可能 | [0010](decisions/0010-iac-terraform.md) |
+| コンテナレジストリ | Amazon ECR | 確定 | 数GBのMLイメージを同じリージョンのEC2へ速くpullできる | [0009](decisions/0009-container-registry-ecr.md) |
 | 監視 | 未決定 | 未決定 | 未議論 | ― |
 
 ## 採用しなかった案
@@ -44,4 +44,5 @@
 | Next.js | SSRサーバーが不要で過剰 |
 | FastAPI + HTMX | 画像の多いUI・一括アップロードで操作性に限界 |
 | インターネット公開＋認証 | 個人写真を扱うにはリスクと手間が大きい |
+| GHCR | privateイメージの無料枠が小さく、数GBのMLイメージに向かない [要確認] |
 | 公開データセットでの評価 | 実際の検索対象（個人の旅行・食事・書類写真）と分布が異なるため。個人データで評価する |

@@ -20,6 +20,8 @@
 | [0006](0006-initial-import-via-image-capture.md) | 初回取り込みはイメージキャプチャ経由でCLIから行う | Accepted |
 | [0007](0007-staged-rollout.md) | Phase 0 → Docker Compose → k3s の段階的に導入する | Accepted |
 | [0008](0008-evaluation-with-personal-photos.md) | 検索品質は個人の写真ライブラリで評価する | Accepted |
+| [0009](0009-container-registry-ecr.md) | コンテナレジストリにAmazon ECRを使う | Accepted |
+| [0010](0010-iac-terraform.md) | IaCにTerraformを使う | Accepted |
 
 ## テンプレート
 
