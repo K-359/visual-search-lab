@@ -101,7 +101,7 @@
 |---|---|
 | コレクション名 | `images_<model>_<version>`（例: `images_q3vl2b_v1`）。アプリはエイリアス `images` 経由でアクセス |
 | 距離 | Cosine |
-| 次元数 | モデルの標準次元をそのまま使う（2Bは2048次元と認識 [要確認]）。3万枚規模ではMRLによる次元削減・量子化は不要 |
+| 次元数 | モデルの標準次元をそのまま使う（2Bは2048次元。モデルカードで確認済み）。3万枚規模ではMRLによる次元削減・量子化は不要 |
 | Point ID | 原本SHA-256から導出したUUID |
 | payload | `sha256`, `model_id`, `model_revision`, `instruction_ver`, `preprocess_ver`, `taken_at`（payload indexを作成）, `is_screenshot` |
 | 再インデックス | 新コレクションを作成 → 全件再生成 → 評価 → エイリアス切り替え（blue/green）。切り戻しはエイリアスを戻すだけ |
