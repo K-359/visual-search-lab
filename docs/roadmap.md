@@ -1,0 +1,63 @@
+# ロードマップ
+
+ステータス: ドラフト。各Phaseの完了条件を満たしてから次へ進む。
+
+## Phase 0: モデル検証（k8sなし）
+
+最初のマイルストーン: **自分の写真を日本語で検索できる手応えを得る**。
+
+### 0-準備
+- [ ] 外付けSSDの用意
+- [ ] イメージキャプチャでiPhoneの写真を外付けSSDに書き出す
+- [ ] AWSのGPU vCPUクォータ申請（オンデマンド・Spot）
+
+### 0a: Macでの品質検証（費用0円）
+- [ ] 2B（可能なら8Bも）をM4 Mac（MPS）で動かす
+- [ ] 500〜1,000枚でインデックスを作り、評価セットで比較
+- [ ] 2Bで3万枚全件をMacで処理できるか試す [推測: 一晩程度]
+- [ ] 評価セット作成（[evaluation.md](evaluation.md)）
+- [ ] 入力解像度の上限・instruction文の比較
+
+### 0b: EC2での性能検証（数ドル程度）
+| 測定項目 | 合格基準（仮） |
+|---|---|
+| g6.xlarge での2Bのスループット・ピーク時VRAM | 3万枚を2時間以内 |
+| 同環境で8BがVRAM 24GBに収まるか | 記録のみ |
+| CPUインスタンス候補でのクエリEmbedding遅延 | p95 2秒以内 |
+| GPU（BF16）とCPUで生成したEmbeddingの一致度 | cos類似度 0.99以上 |
+
+**完了条件**: モデル（2B / 8B）と CPUノードのインスタンスタイプが決まる。
+
+## Phase 1: Docker ComposeでMVP
+
+- [ ] api / web / query-embedder / thumbnailer / indexer / PostgreSQL / Qdrant をComposeで動かす
+- [ ] import-cli で3万枚を取り込む
+- [ ] iPhone・MacからTailscale経由で検索できる
+- [ ] iOS SafariからのアップロードでのHEIC変換・位置情報の扱いを確認
+
+**完了条件**: 要件 F-01〜F-10 を満たし、普段使いできる。
+
+## Phase 2: k3sへ移行
+
+- [ ] CPUノード（k3s server）＋使い捨てGPUノード（k3s agent）の2ノード構成
+- [ ] Deployment / StatefulSet / Job / PVC / Service / Ingress
+- [ ] NVIDIA device plugin、taint / toleration によるGPUスケジューリング
+- [ ] Lambdaによる起動、アイドル時の自動停止
+- [ ] 起動から検索可能になるまでの時間を測定
+
+## Phase 3: 運用基盤
+
+- [ ] IaC（Terraform / OpenTofu）
+- [ ] CI/CD（GitHub Actions、マルチアーキテクチャのイメージビルド）
+- [ ] ログ・メトリクス・監視
+- [ ] バックアップとリストア訓練（PostgreSQL、Qdrant、S3）
+- [ ] デプロイ・ロールバック手順
+
+## Phase 4以降: 発展
+
+- GitOps（Argo CD）
+- 未処理件数に応じたGPUノードの自動起動
+- 画像クエリによる類似画像検索、撮影日・スクリーンショットでの絞り込み
+- 検索ログによる評価セットの拡充
+- OCRハイブリッド検索（書類検索の品質次第）
+- EKS移行の検討

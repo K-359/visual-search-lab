@@ -1,0 +1,125 @@
+# アーキテクチャ
+
+ステータス: ドラフト（Phase 2の目標構成。Phase 1はDocker Composeで同等の構成を1台で動かす）
+
+## 1. 全体像
+
+```
+[iPhone / Mac] ──Tailscale──▶ [CPUノード: k3s server]（使う時だけ起動・アイドル時に自動停止）
+      │                         ├─ web            React SPA（静的配信）
+      │                         ├─ api            FastAPI
+      │                         ├─ query-embedder Qwen3-VL-Embedding-2B（CPU）
+      │                         ├─ thumbnailer    サムネイル生成・EXIF抽出
+      │                         ├─ Qdrant         (PVC → EBS)
+      │                         └─ PostgreSQL     (PVC → EBS)
+      │
+      └─(起動要求)─▶ [Lambda: EC2 Start]
+                                [GPUノード: k3s agent]（インデックス時だけ作成→処理後に削除・Spot候補）
+                                  └─ indexer      Qwen3-VL-Embedding-2B（GPU）
+                                [Amazon S3] 原本 / サムネイル・プレビュー / モデル重み / バックアップ
+[Mac] import-cli ──▶ api / S3（初回一括取り込み）
+```
+
+## 2. データの役割分担（Source of Truth）
+
+| データ | 保存先 | 位置づけ |
+|---|---|---|
+| 原本画像 | S3 | **正**。失ってはいけない |
+| サムネイル・プレビュー | S3 | 原本から再生成可能 |
+| メタデータ・処理状態・ジョブキュー | PostgreSQL | **正**。失ってはいけない |
+| Embedding・ベクトルインデックス | Qdrant | **派生データ**。S3＋PostgreSQLから再構築可能 |
+| モデル重み | S3 | Hugging Faceからの再取得を避けるためのキャッシュ |
+
+## 3. コンポーネント
+
+| コンポーネント | 実行場所 | 役割 |
+|---|---|---|
+| `web` | CPUノード | React + Vite + TypeScript のSPA。PWAとしてiPhoneのホーム画面に追加可能 |
+| `api` | CPUノード | FastAPI。アップロード、検索、メタデータ、処理状況 |
+| `query-embedder` | CPUノード | テキストクエリのEmbedding生成。モデルでメモリを数GB使うため `api` と分離 |
+| `thumbnailer` | CPUノード | サムネイル・プレビュー生成、EXIF抽出。インデックス前でも一覧表示できるようにする |
+| `indexer` | GPUノード | 未処理画像をバッチでEmbedding化し、Qdrantにupsert |
+| `import-cli` | Mac | 初回一括取り込み。ハッシュを事前照会し、未登録分だけ送る |
+| `embedding`（共通ライブラリ） | ― | `query-embedder` と `indexer` で**前処理・instruction・モデル読み込みを完全に共通化**する |
+
+## 4. 画像の状態遷移とジョブ処理
+
+```
+アップロード ──▶ [received] ─thumbnailer─▶ [thumbnailed] ─indexer(GPU)─▶ [indexed]
+                    │                            │
+                    └──────── 失敗 ──────────────┴─▶ [failed] (attempts, last_error) ──手動で再投入──▶
+```
+
+- **キュー**: `images` テーブルの状態列＋ `SELECT … FOR UPDATE SKIP LOCKED`。Redis・SQSは使わない
+- **リース**: 処理中の行に `locked_until` を設定。ワーカー（Spot中断など）が落ちても期限切れで再処理される
+- **冪等性**: QdrantのPoint IDは原本SHA-256から決定的に導出してupsertする。何度やり直しても同じ結果になる
+- **再試行**: 最大3回。超えたら `failed` とし、UIの失敗一覧から確認・再投入する
+
+## 5. 主要なデータフロー
+
+### 5.1 アップロード（Web UI）
+
+1. `web` → `api` に multipart でアップロード
+2. `api` がSHA-256を計算し、PostgreSQLのunique制約で重複判定
+3. 新規なら原本をS3に保存し、`received` で登録
+4. `thumbnailer` がサムネイル・プレビュー生成とEXIF抽出を行い `thumbnailed` へ
+
+### 5.2 一括取り込み（import-cli）
+
+1. Macのローカルフォルダ（イメージキャプチャで書き出したもの）を走査し、SHA-256を計算
+2. `POST /api/images/check` で未登録のハッシュだけを取得
+3. 未登録分だけアップロード（中断・再実行しても安全）
+
+### 5.3 インデックス作成
+
+1. 手動でGPUノードを作成（MVP。将来は未処理件数に応じて自動化）
+2. `indexer` が `thumbnailed` の画像をバッチで取得 → S3から原本取得 → 前処理 → Embedding → Qdrantにupsert → `indexed`
+3. 未処理がなくなったらGPUノードを削除
+
+### 5.4 検索
+
+1. `web` → `api`: `GET /api/search?q=...`
+2. `api` → `query-embedder`: クエリをEmbedding化（instruction付き）
+3. `api` → Qdrant: 上位K件を取得（エイリアス `images` 経由）
+4. `api` → PostgreSQL: メタデータを結合
+5. サムネイルの署名付きURL（有効期限5〜15分）を付けて返す
+
+## 6. API（案）
+
+| メソッド | パス | 用途 |
+|---|---|---|
+| POST | `/api/images` | 複数ファイルのアップロード。ファイルごとに「新規」か「重複」かを返す |
+| POST | `/api/images/check` | ハッシュのリストを受け取り、未登録のものを返す（import-cli用） |
+| GET | `/api/images/{id}` | メタデータと署名付きURL（サムネイル・原本） |
+| GET | `/api/search?q=&limit=` | テキスト検索 |
+| GET | `/api/status` | 状態ごとの件数 |
+| POST | `/api/images/{id}/retry` | 失敗した画像の再投入 |
+
+## 7. ベクトル検索の設計
+
+| 項目 | 方針 |
+|---|---|
+| コレクション名 | `images_<model>_<version>`（例: `images_q3vl2b_v1`）。アプリはエイリアス `images` 経由でアクセス |
+| 距離 | Cosine |
+| 次元数 | モデルの標準次元をそのまま使う（2Bは2048次元と認識 [要確認]）。3万枚規模ではMRLによる次元削減・量子化は不要 |
+| Point ID | 原本SHA-256から導出したUUID |
+| payload | `sha256`, `model_id`, `model_revision`, `instruction_ver`, `preprocess_ver`, `taken_at`（payload indexを作成）, `is_screenshot` |
+| 再インデックス | 新コレクションを作成 → 全件再生成 → 評価 → エイリアス切り替え（blue/green）。切り戻しはエイリアスを戻すだけ |
+| スコア | Cosine類似度の絶対値はクエリ間で比較できないため、閾値で足切りせず上位K件を表示。スコアはデバッグ用に小さく表示 |
+
+## 8. 画像の前処理
+
+- EXIFの回転補正、HEICのデコード（pillow-heif などを想定）
+- Embedding入力は長辺に上限を設けて縮小（例: 1024px。値はPhase 0aで評価して決定）。Qwen系VLモデルは動的解像度のため、上限がないと視覚トークン数とVRAM使用量が急増する
+- 配信用のサムネイル・プレビューはJPEGまたはWebPで生成し、位置情報を除去
+
+## 9. 画像の配信
+
+- サムネイル・原本は**有効期限の短い署名付きURL**でS3から直接配信。バケットはパブリックアクセスを完全ブロック
+- 代替案（API経由のプロキシ）は通信がTailscale内で完結する利点があるが、CPUノードの負荷が増えるためMVPでは不採用
+
+## 10. 未決定事項
+
+- `thumbnailer` を独立Deploymentにするか、`api` 内のバックグラウンドワーカーにするか
+- 初回3万枚のサムネイル生成をCPUノードで行うか、GPUノード（CPU性能が高い）で `indexer` と同時に行うか
+- iOS SafariからのアップロードでHEICがJPEGに変換される場合の重複判定（同じ写真が別バイト列になる）[要確認]

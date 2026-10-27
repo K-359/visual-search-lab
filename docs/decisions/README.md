@@ -1,0 +1,43 @@
+# Architecture Decision Records (ADR)
+
+重要な設計判断を記録します。一度決めたADRは書き換えず、変更する場合は新しいADRを作って古いものを「Superseded」にします。
+
+## ステータス
+
+- **Proposed**: 提案中。検証結果を待っている
+- **Accepted**: 決定済み
+- **Superseded by NNNN**: 別のADRで置き換えられた
+
+## 一覧
+
+| No. | タイトル | ステータス |
+|---|---|---|
+| [0001](0001-on-demand-gpu-and-cpu-search.md) | GPUはインデックス作成時のみ使い、検索はCPUで行う | Accepted |
+| [0002](0002-embedding-model-2b.md) | EmbeddingモデルにQwen3-VL-Embedding-2Bを採用する | Proposed |
+| [0003](0003-postgresql-for-metadata-and-queue.md) | メタデータとジョブキューにPostgreSQLを使う | Accepted |
+| [0004](0004-tailscale-and-on-demand-start.md) | Tailscaleの閉域網でアクセスし、Lambdaで起動する | Accepted |
+| [0005](0005-frontend-react-spa.md) | フロントエンドはReact + Vite + TypeScriptのSPAにする | Accepted |
+| [0006](0006-initial-import-via-image-capture.md) | 初回取り込みはイメージキャプチャ経由でCLIから行う | Accepted |
+| [0007](0007-staged-rollout.md) | Phase 0 → Docker Compose → k3s の段階的に導入する | Accepted |
+| [0008](0008-evaluation-with-personal-photos.md) | 検索品質は個人の写真ライブラリで評価する | Accepted |
+
+## テンプレート
+
+```markdown
+# NNNN. タイトル
+
+- ステータス: Proposed / Accepted / Superseded by NNNN
+- 日付: YYYY-MM-DD
+
+## コンテキスト
+なぜこの判断が必要か。制約や前提。
+
+## 決定
+何を決めたか。
+
+## 検討した選択肢
+| 案 | 長所 | 短所 |
+
+## 結果・影響
+この判断によって何が起きるか。トレードオフ、今後の課題。
+```

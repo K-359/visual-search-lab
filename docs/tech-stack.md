@@ -1,0 +1,47 @@
+# 技術選定
+
+ステータス: ドラフト。「確定」はADRで決定済み、「仮」はPhase 0以降の検証で確定する。
+
+## 選定の観点
+
+実装の簡潔さ / 学習価値 / 運用負荷 / AWS利用料金 / 将来の拡張性。
+**学習価値が高い構成**と**単に複雑なだけの構成**を区別し、後者は採用しない。
+
+## 一覧
+
+| 領域 | 採用 | 状態 | 理由・備考 | ADR |
+|---|---|---|---|---|
+| Embeddingモデル | Qwen3-VL-Embedding-2B | 仮 | 検索をCPUで行うため。8BはCPU推論が重く、8Bと2Bのベクトル空間は互換性がない。8Bは品質比較のためだけに評価 | [0002](decisions/0002-embedding-model-2b.md) |
+| 推論実装 | Hugging Face Transformers（PyTorch） | 仮 | まずは公式実装で動かす。vLLM・ONNX等の最適化は必要になってから | ― |
+| バックエンド | FastAPI（Python） | 確定 | 推論コードと言語を揃えられる | ― |
+| フロントエンド | React + Vite + TypeScript（SPA, PWA） | 確定 | 画像グリッド・一括アップロードを作りやすい。静的配信でk8s上もシンプル。SSRは不要なのでNext.jsは過剰 | [0005](decisions/0005-frontend-react-spa.md) |
+| ベクトルDB | Qdrant | 確定 | エイリアスによるblue/green再インデックス、payloadフィルタ、スナップショット | ― |
+| メタデータDB・ジョブキュー | PostgreSQL | 確定 | 状態管理・重複判定に向く。`SKIP LOCKED` でキューを兼ねRedis不要。StatefulSet・バックアップの学習価値 | [0003](decisions/0003-postgresql-for-metadata-and-queue.md) |
+| 画像ストレージ | Amazon S3 | 確定 | 原本の正。パブリックアクセス完全ブロック、署名付きURLで配信 | ― |
+| ブロックストレージ | Amazon EBS（gp3） | 確定 | PostgreSQL・QdrantのPVC | ― |
+| コンテナ | Docker（マルチアーキテクチャビルド） | 確定 | 開発機はarm64（M4 Mac）、GPUノードはamd64のため最初からマルチアーキテクチャが必要 | ― |
+| ローカル・初期環境 | Docker Compose | 確定 | Phase 1でMVPを動かす | [0007](decisions/0007-staged-rollout.md) |
+| オーケストレーション | k3s（EC2） | 確定 | 軽量で個人運用向き。将来EKSへの移行を検討 | [0007](decisions/0007-staged-rollout.md) |
+| 閉域網 | Tailscale | 確定 | 公開不要でiPhone・Macから安全にアクセスできる。費用もほぼかからない | [0004](decisions/0004-tailscale-and-on-demand-start.md) |
+| 起動 | iOSショートカット → AWS Lambda（EC2 Start） | 確定 | 停止中はTailscale上でもオフラインのため、閉域網の外に起動手段が必要 | [0004](decisions/0004-tailscale-and-on-demand-start.md) |
+| クラウド | AWS（東京リージョン） | 仮 | 個人写真を国内に置く。GPUのSpot在庫は要確認 | ― |
+| CI/CD | GitHub Actions | 仮 | 未議論 | ― |
+| GitOps | Argo CD | 将来 | Phase 4以降 | ― |
+| IaC | Terraform / OpenTofu | 未決定 | 未議論 | ― |
+| コンテナレジストリ | GHCR / Amazon ECR | 未決定 | 未議論 | ― |
+| 監視 | 未決定 | 未決定 | 未議論 | ― |
+
+## 採用しなかった案
+
+| 案 | 理由 |
+|---|---|
+| 8Bでの常時検索 | CPU推論が重く、GPU常時稼働は高コスト |
+| GPUインスタンスの常時稼働 | 個人利用の頻度に対して費用が見合わない |
+| g4dn（T4）を主力GPUにする | T4はBF16に非対応と認識しており [要確認]、L4（g6）を第一候補とする |
+| SQLite | 複数Podからの書き込みに向かず、k8sとの相性が悪い |
+| Qdrantのpayloadのみでメタデータ管理 | 未処理状態や取り込み履歴を管理しにくく、派生データを正にしてしまう |
+| Redis / SQS 等のキュー | PostgreSQLで十分。コンポーネントを増やさない |
+| Next.js | SSRサーバーが不要で過剰 |
+| FastAPI + HTMX | 画像の多いUI・一括アップロードで操作性に限界 |
+| インターネット公開＋認証 | 個人写真を扱うにはリスクと手間が大きい |
+| 公開データセットでの評価 | 実際の検索対象（個人の旅行・食事・書類写真）と分布が異なるため。個人データで評価する |
