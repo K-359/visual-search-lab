@@ -15,3 +15,11 @@ data/
 models/
 *.heic
 *.HEIC
+
+# Python
+.venv/
+__pycache__/
+
+# Phase 0 experiment outputs (embeddings, thumbnails, eval sets with personal data)
+experiments/**/runs/
+experiments/**/eval/

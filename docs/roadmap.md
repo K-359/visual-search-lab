@@ -12,11 +12,13 @@
 - [ ] AWSのGPU vCPUクォータ申請（オンデマンド・Spot）
 
 ### 0a: Macでの品質検証（費用0円）
-- [ ] 2B（可能なら8Bも）をApple Silicon の Mac（MPS）で動かす
+- [x] 2BをApple Silicon の Mac（MPS）で動かす（スモークテスト済み。[結果ログ](../experiments/phase0a/README.md#結果ログ)）
+- [ ] 8BをApple Silicon の Macで動かせるか確認
 - [ ] 500〜1,000枚でインデックスを作り、評価セットで比較
 - [ ] 2Bで3万枚全件をMacで処理できるか試す [推測: 一晩程度]
 - [ ] 評価セット作成（[evaluation.md](evaluation.md)）
 - [ ] 入力解像度の上限・instruction文の比較
+- [ ] 評価セット作成用のラベリングツール
 
 ### 0b: EC2での性能検証（数ドル程度）
 | 測定項目 | 合格基準（仮） |
