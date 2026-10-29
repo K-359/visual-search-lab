@@ -99,6 +99,11 @@
    - 範囲: すべての AWS のサービス
    - **「クレジット」を集計対象から外す**。予算は既定でクレジットを含めて集計する（APIの `IncludeCredit` の既定値は true）ため、そのままだと**クレジットが残っている間は利用額が0ドル扱いになり、アラートが鳴らない**。画面では「高度なオプション」ではなく、予算範囲のフィルター（「料金タイプ」など）として表示される場合がある [要確認: 画面の項目名]
    - 設定後の確認は `aws budgets describe-budgets --account-id <アカウントID> --profile vsl` で行える
+   - CLIで設定する場合は、予算の定義に次の `FilterExpression` を加えて `aws budgets update-budget` を実行する（本プロジェクトではこの方法で設定済み。2026-10-29）
+
+     ```json
+     "FilterExpression": {"Not": {"Dimensions": {"Key": "RECORD_TYPE", "Values": ["Credit"]}}}
+     ```
 4. アラートの閾値
    - 実際のコストが50%（$10）
    - 実際のコストが100%（$20）
