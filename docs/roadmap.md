@@ -10,7 +10,7 @@
 
 ### 0-準備
 - [ ] 外付けSSDの用意
-- [ ] イメージキャプチャでiPhoneの写真を外付けSSDに書き出す
+- [ ] イメージキャプチャでiPhoneの写真を外付けSSDに書き出す（[手順](setup/photo-export.md)、約150GB）
 - [x] AWSアカウントの準備（[手順](setup/aws-account.md)）: IAMユーザー、予算アラート、`aws login`
 - [x] 予算アラートからクレジットを除外する
 - [x] IAMユーザーのパスワードを長いものに変更する

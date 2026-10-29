@@ -22,14 +22,18 @@ uv sync
 | `search.py` | 日本語クエリで検索。クエリ省略で対話モード、`--html` で結果をサムネイル付きHTMLに出力 |
 | `evaluate.py` | 評価セット（JSONL）で Recall@k / MRR@10 をカテゴリ別に集計 |
 | `bench_query.py` | クエリEmbeddingの遅延・メモリ測定と、device/dtype間の一致度確認 |
+| `inventory.py` | 書き出したフォルダの件数・サイズを拡張子別に集計（画像は開かない）。iPhoneの写真アプリの件数との照合用 |
 | `make_samples.py` | 動作確認用の合成画像と評価セットを生成 |
 | `common.py` | 前処理（EXIF回転補正・HEIC・縮小）、instruction、モデル読み込み |
 
 ## 使い方
 
 ```bash
+# 書き出した件数を確認
+uv run python inventory.py /Volumes/VSL/iphone-export
+
 # 写真を Embedding 化（長辺1024pxに縮小）
-uv run python embed_images.py /Volumes/SSD/iphone-export --out runs/2b-1024 --max-side 1024
+uv run python embed_images.py /Volumes/VSL/iphone-export --out runs/2b-1024 --max-side 1024
 
 # 検索（対話モード）
 uv run python search.py runs/2b-1024
