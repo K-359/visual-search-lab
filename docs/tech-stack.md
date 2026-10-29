@@ -11,7 +11,7 @@
 
 | 領域 | 採用 | 状態 | 理由・備考 | ADR |
 |---|---|---|---|---|
-| Embeddingモデル | Qwen3-VL-Embedding-2B | 仮 | 2048次元（64〜2048で可変, MRL）、Apache-2.0、sentence-transformers対応（モデルカードで確認済み）。検索をCPUで行うため。8BはCPU推論が重く、8Bと2Bのベクトル空間は互換性がない。8Bは品質比較のためだけに評価 | [0002](decisions/0002-embedding-model-2b.md) |
+| Embeddingモデル | Qwen3-VL-Embedding-2B | 確定 | 2048次元（64〜2048で可変, MRL）、Apache-2.0、sentence-transformers対応（モデルカードで確認済み）。検索をCPUで行うため。8BはCPU推論が重く、8Bと2Bのベクトル空間は互換性がない。8Bとの比較は行わない | [0002](decisions/0002-embedding-model-2b.md) |
 | 推論実装 | sentence-transformers（PyTorch） | 仮 | モデルカードで公式にサポートされている。vLLM・ONNX等の最適化は必要になってから | ― |
 | バックエンド | FastAPI（Python） | 確定 | 推論コードと言語を揃えられる | ― |
 | フロントエンド | React + Vite + TypeScript（SPA, PWA） | 確定 | 画像グリッド・一括アップロードを作りやすい。静的配信でk8s上もシンプル。SSRは不要なのでNext.jsは過剰 | [0005](decisions/0005-frontend-react-spa.md) |
@@ -35,7 +35,7 @@
 
 | 案 | 理由 |
 |---|---|
-| 8Bでの常時検索 | CPU推論が重く、GPU常時稼働は高コスト |
+| 8B（比較評価を含む） | CPU推論が重く検索にGPUが必要になるため、比較しても採用の選択肢にならない |
 | GPUインスタンスの常時稼働 | 個人利用の頻度に対して費用が見合わない |
 | g4dn（T4）を主力GPUにする | T4はBF16に非対応と認識しており [要確認]、L4（g6）を第一候補とする |
 | SQLite | 複数Podからの書き込みに向かず、k8sとの相性が悪い |

@@ -13,7 +13,7 @@
 | No. | タイトル | ステータス |
 |---|---|---|
 | [0001](0001-on-demand-gpu-and-cpu-search.md) | GPUはインデックス作成時のみ使い、検索はCPUで行う | Accepted |
-| [0002](0002-embedding-model-2b.md) | EmbeddingモデルにQwen3-VL-Embedding-2Bを採用する | Proposed |
+| [0002](0002-embedding-model-2b.md) | EmbeddingモデルにQwen3-VL-Embedding-2Bを採用する | Accepted |
 | [0003](0003-postgresql-for-metadata-and-queue.md) | メタデータとジョブキューにPostgreSQLを使う | Accepted |
 | [0004](0004-tailscale-and-on-demand-start.md) | Tailscaleの閉域網でアクセスし、Lambdaで起動する | Accepted |
 | [0005](0005-frontend-react-spa.md) | フロントエンドはReact + Vite + TypeScriptのSPAにする | Accepted |
