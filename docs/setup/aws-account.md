@@ -123,7 +123,9 @@ aws login --profile vsl
 aws sts get-caller-identity --profile vsl
 ```
 
-`"Arn": "arn:aws:iam::<アカウントID>:user/koki"` と表示されれば成功。認証は最大12時間有効で、切れたら `aws login --profile vsl` をやり直す。
+`"Arn": "arn:aws:iam::<アカウントID>:user/koki"` と表示されれば成功。
+
+ログインの最後に `Configure AWS skills and the AWS MCP server for your AI coding agent(s)? [y/n/never]` と聞かれた場合は `n` と答える。AIエージェントにAWSを直接操作させる設定は、必要になった時点で改めて判断する（`never` を選ぶと今後は聞かれなくなる）。認証は最大12時間有効で、切れたら `aws login --profile vsl` をやり直す。
 
 Terraformなど、まだこの方式に対応していないツールには、`~/.aws/config` に次のプロファイルを追加して使う。
 
@@ -151,14 +153,25 @@ region = ap-northeast-1
 aws ec2 describe-instance-type-offerings --profile vsl --region ap-northeast-1 --location-type availability-zone --filters Name=instance-type,Values=g6.xlarge,g5.xlarge --output table
 ```
 
+確認結果（2026-10-29）:
+
+| タイプ | 提供されているAZ | vCPU | メモリ | GPU |
+|---|---|---|---|---|
+| g6.xlarge | ap-northeast-1a, 1c | 4 | 16 GiB | NVIDIA L4（約22GiB） |
+| g5.xlarge | ap-northeast-1a, 1c | 4 | 16 GiB | NVIDIA A10G（約22GiB） |
+
+提供されていても、その時点で空き容量があるとは限らない（特にSpot）。
+
 ### 9-2. クォータを申請する
+
+現在の値（2026-10-29）: オンデマンド・Spotとも **0 vCPU**。申請しないとGPUインスタンスを1台も起動できない。
 
 1. [Service Quotas](https://console.aws.amazon.com/servicequotas/) → リージョンが東京であることを確認 → **Amazon Elastic Compute Cloud (Amazon EC2)**
 2. 次の2つを検索し、それぞれ「クォータの引き上げをリクエスト」
 
 | クォータ名 | 単位 | 申請値 | 理由 |
 |---|---|---|---|
-| Running On-Demand G and VT instances | vCPU | **8** | g6.xlarge（4 vCPU [要確認]）を1台＋余裕 |
+| Running On-Demand G and VT instances | vCPU | **8** | g6.xlarge（4 vCPU）を1台＋余裕 |
 | All G and VT Spot Instance Requests | vCPU | **8** | 同上（Spotでのインデックス作成用） |
 
 - 新しいアカウントでは、承認に数日かかったり、申請より少ない値で承認されたりすることがある
