@@ -9,7 +9,7 @@ Kubernetes / GPU推論 / ベクトル検索 / AWS / CI/CD / 運用 を、**自�
 ## コンセプト
 
 - iPhoneで撮りためた約3万枚の写真（旅行・食事・書類など）を「京都で食べた抹茶パフェ」「去年の健康診断の書類」のような言葉で探せるようにする
-- 画像のEmbeddingは [Qwen3-VL-Embedding](https://huggingface.co/Qwen)（2Bを第一候補）で生成し、Qdrantで近傍検索する
+- 画像のEmbeddingは [Qwen3-VL-Embedding](https://huggingface.co/Qwen)（2B）で生成し、Qdrantで近傍検索する
 - GPUは**インデックス作成時だけ**一時的に起動し、検索はCPUで行う。サーバー全体も使う時だけ起動してコストを抑える
 - インターネットには公開せず、Tailscaleの閉域網からiPhone / Macでアクセスする
 
@@ -37,6 +37,7 @@ Kubernetes / GPU推論 / ベクトル検索 / AWS / CI/CD / 運用 を、**自�
 | [docs/infrastructure.md](docs/infrastructure.md) | AWS / Kubernetesの構成・費用見積もり |
 | [docs/evaluation.md](docs/evaluation.md) | 検索品質の評価方針・評価セット |
 | [docs/roadmap.md](docs/roadmap.md) | Phase 0〜の開発計画 |
+| [docs/setup/aws-account.md](docs/setup/aws-account.md) | AWSアカウントの準備手順 |
 | [docs/decisions/](docs/decisions/) | 設計判断の記録（ADR） |
 
 ## 表記ルール
