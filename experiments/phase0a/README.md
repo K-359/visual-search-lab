@@ -12,7 +12,7 @@ cd experiments/phase0a
 uv sync
 ```
 
-初回実行時にHugging Faceからモデルをダウンロードします（2Bで約4GB、8Bで約16GB）。
+初回実行時にHugging Faceからモデルをダウンロードします（2Bで約4GB）。
 
 ## スクリプト
 
