@@ -17,7 +17,9 @@
                                 [GPUノード: k3s agent]（インデックス時だけ作成→処理後に削除・Spot候補）
                                   └─ indexer      Qwen3-VL-Embedding-2B（GPU）
                                 [Amazon S3] 原本 / サムネイル・プレビュー / モデル重み / バックアップ
-[Mac] import-cli ──▶ api / S3（初回一括取り込み）
+[Mac] import-cli ──Tailscale──▶ api（初回一括取り込み。S3へは直接送らない）
+
+CPUノード・GPUノード ──VPCゲートウェイエンドポイント──▶ S3（オブジェクト操作はこの経路のみ）
 ```
 
 ## 2. データの役割分担（Source of Truth）
@@ -35,11 +37,11 @@
 | コンポーネント | 実行場所 | 役割 |
 |---|---|---|
 | `web` | CPUノード | React + Vite + TypeScript のSPA。PWAとしてiPhoneのホーム画面に追加可能 |
-| `api` | CPUノード | FastAPI。アップロード、検索、メタデータ、処理状況 |
+| `api` | CPUノード | FastAPI。アップロード、検索、メタデータ、処理状況、画像の配信 |
 | `query-embedder` | CPUノード | テキストクエリのEmbedding生成。モデルでメモリを数GB使うため `api` と分離 |
 | `thumbnailer` | CPUノード | サムネイル・プレビュー生成、EXIF抽出。インデックス前でも一覧表示できるようにする |
 | `indexer` | GPUノード | 未処理画像をバッチでEmbedding化し、Qdrantにupsert |
-| `import-cli` | Mac | 初回一括取り込み。ハッシュを事前照会し、未登録分だけ送る |
+| `import-cli` | Mac | 初回一括取り込み。除外リストの写真を除き、ハッシュを事前照会して未登録分だけ `api` に送る |
 | `embedding`（共通ライブラリ） | ― | `query-embedder` と `indexer` で**前処理・instruction・モデル読み込みを完全に共通化**する |
 
 ## 4. 画像の状態遷移とジョブ処理
@@ -67,8 +69,9 @@
 ### 5.2 一括取り込み（import-cli）
 
 1. Macのローカルフォルダ（イメージキャプチャで書き出したもの）を走査し、SHA-256を計算
-2. `POST /api/images/check` で未登録のハッシュだけを取得
-3. 未登録分だけアップロード（中断・再実行しても安全）
+2. 除外リスト（SHA-256）に含まれる写真を取り除く（[ADR 0012](decisions/0012-photo-upload-scope-and-gate.md)）
+3. `POST /api/images/check` で未登録のハッシュだけを取得
+4. 未登録分だけ `POST /api/images` でアップロード（中断・再実行しても安全）
 
 ### 5.3 インデックス作成
 
@@ -82,7 +85,7 @@
 2. `api` → `query-embedder`: クエリをEmbedding化（instruction付き）
 3. `api` → Qdrant: 上位K件を取得（エイリアス `images` 経由）
 4. `api` → PostgreSQL: メタデータを結合
-5. サムネイルの署名付きURL（有効期限5〜15分）を付けて返す
+5. サムネイルのAPIパス（`/api/images/{id}/thumbnail`）を付けて返す
 
 ## 6. API（案）
 
@@ -90,7 +93,10 @@
 |---|---|---|
 | POST | `/api/images` | 複数ファイルのアップロード。ファイルごとに「新規」か「重複」かを返す |
 | POST | `/api/images/check` | ハッシュのリストを受け取り、未登録のものを返す（import-cli用） |
-| GET | `/api/images/{id}` | メタデータと署名付きURL（サムネイル・原本） |
+| GET | `/api/images/{id}` | メタデータ |
+| GET | `/api/images/{id}/thumbnail` | サムネイル（位置情報なし） |
+| GET | `/api/images/{id}/preview` | プレビュー（位置情報なし） |
+| GET | `/api/images/{id}/original` | 原本（位置情報あり） |
 | GET | `/api/search?q=&limit=` | テキスト検索 |
 | GET | `/api/status` | 状態ごとの件数 |
 | POST | `/api/images/{id}/retry` | 失敗した画像の再投入 |
@@ -115,8 +121,9 @@
 
 ## 9. 画像の配信
 
-- サムネイル・原本は**有効期限の短い署名付きURL**でS3から直接配信。バケットはパブリックアクセスを完全ブロック
-- 代替案（API経由のプロキシ）は通信がTailscale内で完結する利点があるが、CPUノードの負荷が増えるためMVPでは不採用
+- サムネイル・プレビュー・原本は `api` がS3から取得して返す。通信はTailscale内で完結する（[ADR 0011](decisions/0011-private-image-delivery.md)）
+- 署名付きURLは使わない。バケットはパブリックアクセスを完全ブロックし、オブジェクト操作はVPCエンドポイント経由だけに制限する（[security.md](security.md)）
+- サムネイルにはブラウザでキャッシュできるレスポンスヘッダー（`Cache-Control: private`）を付ける。性能はPhase 1で確認する
 
 ## 10. 未決定事項
 

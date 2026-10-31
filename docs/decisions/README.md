@@ -22,6 +22,8 @@
 | [0008](0008-evaluation-with-personal-photos.md) | 検索品質は個人の写真ライブラリで評価する | Accepted |
 | [0009](0009-container-registry-ecr.md) | コンテナレジストリにAmazon ECRを使う | Accepted |
 | [0010](0010-iac-terraform.md) | IaCにTerraformを使う | Accepted |
+| [0011](0011-private-image-delivery.md) | 画像はAPI経由で配信し、S3のオブジェクト操作をVPC内に限定する | Accepted |
+| [0012](0012-photo-upload-scope-and-gate.md) | アップロードする写真の範囲と、全件アップロードの条件を定める | Accepted |
 
 ## テンプレート
 

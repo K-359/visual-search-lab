@@ -74,5 +74,7 @@
 ## 5. 書き出した後
 
 - iPhoneの写真は**消さない**。SSDは原本のコピーで、iCloudのデバイスバックアップも引き続き残す
+- SSDは普段は接続せずに保管する。AWS側の事故に備えるオフラインのコピーになる（[security.md](../security.md)）
+- アップロードしない写真の除外リストは、Phase 0aのローカル検索で作る
 - 書き出したフォルダは Phase 0a の品質検証（[evaluation.md](../evaluation.md)）と、Phase 1 の `import-cli` による取り込みの両方で使う
 - 写真をClaudeに見せるかどうかは評価セットの作り方で決める（evaluation.md の A / B / C）。決めるまでは、写真の中身を会話に出さない
