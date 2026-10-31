@@ -23,8 +23,12 @@
 - [ ] 評価セット作成（[evaluation.md](evaluation.md)）
 - [ ] 入力解像度の上限・instruction文の比較
 - [ ] 評価セット作成用のラベリングツール
+- [ ] アップロードしない写真の除外リストを作る（[security.md](security.md)）
 
 ### 0b: EC2での性能検証（数ドル程度）
+
+使う写真は、見られても困らないものを少量に限る。計測後にインスタンスとボリュームを削除する。
+
 | 測定項目 | 合格基準（仮） |
 |---|---|
 | g6.xlarge での2Bのスループット・ピーク時VRAM | 3万枚を2時間以内 |
@@ -36,17 +40,20 @@
 ## Phase 1: Docker ComposeでMVP
 
 - [ ] api / web / query-embedder / thumbnailer / indexer / PostgreSQL / Qdrant をComposeで動かす
-- [ ] import-cli で3万枚を取り込む
+- [ ] [security.md](security.md) の投入前チェックリストを満たす（全件を取り込む前に必須）
+- [ ] import-cli で、除外リストの写真を除いて取り込む
+- [ ] API経由の画像配信の性能を確認する
 - [ ] iPhone・MacからTailscale経由で検索できる
 - [ ] iOS SafariからのアップロードでのHEIC変換・位置情報の扱いを確認
 
-**完了条件**: 要件 F-01〜F-10 を満たし、普段使いできる。
+**完了条件**: 要件 F-01〜F-10 とN-11を満たし、普段使いできる。
 
 ## Phase 2: k3sへ移行
 
 - [ ] CPUノード（k3s server）＋使い捨てGPUノード（k3s agent）の2ノード構成
 - [ ] Deployment / StatefulSet / Job / PVC / Service / Ingress
 - [ ] NVIDIA device plugin、taint / toleration によるGPUスケジューリング
+- [ ] Podごとの権限の分離（ノードのIAMロールを全Podで共有しない）
 - [ ] Lambdaによる起動、アイドル時の自動停止
 - [ ] 起動から検索可能になるまでの時間を測定
 

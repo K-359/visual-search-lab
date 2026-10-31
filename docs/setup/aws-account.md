@@ -186,6 +186,12 @@ aws ec2 describe-instance-type-offerings --profile vsl --region ap-northeast-1 -
 
 ---
 
+## 写真を置く前に
+
+S3のアカウント全体の公開ブロックやEBSの既定の暗号化など、写真をAWSに置く前に必要な設定は、[security.md](../security.md) のチェックリストにまとめている。
+
+---
+
 ## やらないこと
 
 - rootのアクセスキーを作る

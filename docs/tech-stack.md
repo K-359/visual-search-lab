@@ -17,7 +17,7 @@
 | フロントエンド | React + Vite + TypeScript（SPA, PWA） | 確定 | 画像グリッド・一括アップロードを作りやすい。静的配信でk8s上もシンプル。SSRは不要なのでNext.jsは過剰 | [0005](decisions/0005-frontend-react-spa.md) |
 | ベクトルDB | Qdrant | 確定 | エイリアスによるblue/green再インデックス、payloadフィルタ、スナップショット | ― |
 | メタデータDB・ジョブキュー | PostgreSQL | 確定 | 状態管理・重複判定に向く。`SKIP LOCKED` でキューを兼ねRedis不要。StatefulSet・バックアップの学習価値 | [0003](decisions/0003-postgresql-for-metadata-and-queue.md) |
-| 画像ストレージ | Amazon S3 | 確定 | 原本の正。パブリックアクセス完全ブロック、署名付きURLで配信 | ― |
+| 画像ストレージ | Amazon S3 | 確定 | 原本の正。パブリックアクセス完全ブロック、API経由で配信し、オブジェクト操作はVPC内に限定 | [0011](decisions/0011-private-image-delivery.md) |
 | ブロックストレージ | Amazon EBS（gp3） | 確定 | PostgreSQL・QdrantのPVC | ― |
 | コンテナ | Docker（マルチアーキテクチャビルド） | 確定 | 開発機はarm64（M4 Mac）、GPUノードはamd64のため最初からマルチアーキテクチャが必要 | ― |
 | ローカル・初期環境 | Docker Compose | 確定 | Phase 1でMVPを動かす | [0007](decisions/0007-staged-rollout.md) |
@@ -44,5 +44,7 @@
 | Next.js | SSRサーバーが不要で過剰 |
 | FastAPI + HTMX | 画像の多いUI・一括アップロードで操作性に限界 |
 | インターネット公開＋認証 | 個人写真を扱うにはリスクと手間が大きい |
+| 署名付きURLでの画像配信 | URLが漏れると期限内は誰でも取得でき、通信がTailscaleを通らない |
+| クライアント側暗号化 | 検索のためにEC2で復号するので、効果が小さい割に複雑になる |
 | GHCR | privateイメージの無料枠が小さく、数GBのMLイメージに向かない [要確認] |
 | 公開データセットでの評価 | 実際の検索対象（個人の旅行・食事・書類写真）と分布が異なるため。個人データで評価する |
