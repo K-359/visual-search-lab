@@ -41,7 +41,7 @@ CPUノード・GPUノード ──VPCゲートウェイエンドポイント─�
 | `query-embedder` | CPUノード | テキストクエリのEmbedding生成。モデルでメモリを数GB使うため `api` と分離 |
 | `thumbnailer` | CPUノード | サムネイル・プレビュー生成、EXIF抽出。インデックス前でも一覧表示できるようにする |
 | `indexer` | GPUノード | 未処理画像をバッチでEmbedding化し、Qdrantにupsert |
-| `import-cli` | Mac | 初回一括取り込み。除外リストの写真を除き、ハッシュを事前照会して未登録分だけ `api` に送る |
+| `import-cli` | Mac | 初回一括取り込み。除外リストの写真を除き、ハッシュを事前照会して未登録分だけ `api` に送る。完全削除（`purge`）も行う |
 | `embedding`（共通ライブラリ） | ― | `query-embedder` と `indexer` で**前処理・instruction・モデル読み込みを完全に共通化**する |
 
 ## 4. 画像の状態遷移とジョブ処理
@@ -87,6 +87,13 @@ CPUノード・GPUノード ──VPCゲートウェイエンドポイント─�
 4. `api` → PostgreSQL: メタデータを結合
 5. サムネイルのAPIパス（`/api/images/{id}/thumbnail`）を付けて返す
 
+### 5.5 完全削除（[ADR 0013](decisions/0013-exclusion-and-purge.md)）
+
+1. `import-cli purge` が、対象の写真を `DELETE /api/images/{id}` で削除する
+2. `api` がQdrantのポイントとPostgreSQLの行を消し、S3の原本・サムネイル・プレビューに削除マーカーを置く
+3. `import-cli` が除外リストにSHA-256を追加し、再度アップロードされないようにする
+4. S3の古いバージョンとバックアップは、保持期間が過ぎると消える
+
 ## 6. API（案）
 
 | メソッド | パス | 用途 |
@@ -100,6 +107,7 @@ CPUノード・GPUノード ──VPCゲートウェイエンドポイント─�
 | GET | `/api/search?q=&limit=` | テキスト検索 |
 | GET | `/api/status` | 状態ごとの件数 |
 | POST | `/api/images/{id}/retry` | 失敗した画像の再投入 |
+| DELETE | `/api/images/{id}` | 完全削除（`import-cli purge` 用。UIからは呼ばない） |
 
 ## 7. ベクトル検索の設計
 

@@ -23,6 +23,8 @@ uv sync
 | `evaluate.py` | 評価セット（JSONL）で Recall@k / MRR@10 をカテゴリ別に集計 |
 | `bench_query.py` | クエリEmbeddingの遅延・メモリ測定と、device/dtype間の一致度確認 |
 | `inventory.py` | 書き出したフォルダの件数・サイズを拡張子別に集計（画像は開かない）。iPhoneの写真アプリの件数との照合用 |
+| `ocr_scan.py` | Mac内蔵のOCRで機密情報らしい語や番号を探す。読み取った文字列は保存しない |
+| `review_exclusions.py` | 除外候補をブラウザで確認し、除外リストに保存する（[手順](../../docs/setup/photo-exclusion.md)） |
 | `make_samples.py` | 動作確認用の合成画像と評価セットを生成 |
 | `common.py` | 前処理（EXIF回転補正・HEIC・縮小）、instruction、モデル読み込み |
 
@@ -32,19 +34,37 @@ uv sync
 # 書き出した件数を確認
 uv run python inventory.py /Volumes/VSL/iphone-export
 
-# 写真を Embedding 化（長辺1024pxに縮小）
-uv run python embed_images.py /Volumes/VSL/iphone-export --out runs/2b-1024 --max-side 1024
+# 写真を Embedding 化（長辺512pxに縮小。出力先は暗号化したSSDにする）
+uv run python embed_images.py /Volumes/VSL/iphone-export --out /Volumes/VSL/runs/2b-512 --max-side 512
 
 # 検索（対話モード）
-uv run python search.py runs/2b-1024
+uv run python search.py /Volumes/VSL/runs/2b-512
 
 # 評価
-uv run python evaluate.py runs/2b-1024 eval/queries.jsonl
+uv run python evaluate.py /Volumes/VSL/runs/2b-512 eval/queries.jsonl
 ```
 
-`data/`（画像）、`runs/`（Embedding・サムネイル）、`eval/`（評価セット）は個人データを含むため、gitの管理対象外です。
+`data/`（画像）、`runs/`（Embedding・サムネイル）、`eval/`（評価セット）は個人データを含むため、gitの管理対象外です。実際の写真を処理するときは、`--out` を暗号化したSSDにしてください。
 
 ## 結果ログ
+
+### 2026-10-31 処理速度（M4 Mac 24GB、MPS、bf16、合成画像）
+
+4032×3024pxのHEICを合成して測定した。1024px・バッチ4は48枚、それ以外は16枚。実際の写真では変わる可能性がある。
+
+| 長辺 | バッチ | 枚/秒 | 3万枚の推計 | MPSメモリ |
+|---|---|---|---|---|
+| 1024px | 1 | 0.235 | 約35時間 | 4.9GB |
+| 1024px | 4 | 0.242 | 約34時間 | 6.0GB |
+| 1024px | 8 | 0.264 | 約32時間 | 7.1GB |
+| 768px | 4 | 0.433 | 約19時間 | 6.0GB |
+| 512px | 4 | 0.937 | 約9時間 | 5.0GB |
+
+OCR（`ocr_scan.py`、Vision）は2.75枚/秒で、3万枚で約3時間。
+
+**分かったこと**
+- 当初の「一晩程度」という見積もりは、長辺1024pxでは外れた。バッチを増やしてもほとんど速くならず、解像度の影響が大きい
+- 目標の「GPUで3万枚を2時間以内」との差が大きく、本番のインデックスにGPUを使う理由が実測で裏付けられた
 
 ### 2026-10-28 スモークテスト（M4 Mac 24GB、合成画像6枚）
 

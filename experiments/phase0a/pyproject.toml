@@ -10,6 +10,7 @@ dependencies = [
     "pillow>=11",
     "pillow-heif>=1.0",
     "numpy>=2",
+    "pyobjc-framework-vision>=11 ; sys_platform == 'darwin'",
 ]
 
 [tool.uv]
