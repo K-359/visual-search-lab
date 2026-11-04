@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 import time
 import unicodedata
 from pathlib import Path
@@ -21,6 +22,8 @@ from pathlib import Path
 import objc
 import Vision
 from Foundation import NSURL
+
+import common
 
 KEYWORDS = [
     "個人番号", "マイナンバー", "運転免許", "免許証", "旅券", "PASSPORT", "在留カード",
@@ -90,19 +93,28 @@ def main() -> None:
     ap.add_argument("--limit", type=int, default=0, help="N枚だけ処理する（0で全件）")
     args = ap.parse_args()
 
-    manifest = [json.loads(line) for line in (args.run_dir / "manifest.jsonl").read_text().splitlines() if line]
+    manifest = common.read_manifest(args.run_dir)
     out_path = args.run_dir / "ocr.jsonl"
-    done: set[str] = set()
-    if out_path.exists():
-        # 失敗した画像は次回やり直す（同じ画像の行は review_exclusions.py が後の行を使う）
-        rows = [json.loads(line) for line in out_path.read_text().splitlines() if line]
-        done = {r["sha256"] for r in rows if not r.get("error")}
+    # 途中で止めて切れた最後の行を除いてから続きを書く。
+    # 失敗した画像は次回やり直す（同じ画像の行は review_exclusions.py が後の行を使う）
+    rows = common.repair_jsonl(out_path)
+    done = {r["sha256"] for r in rows if not r.get("error")}
     todo = [m for m in manifest if m["sha256"] not in done]
     if args.limit:
         todo = todo[: args.limit]
     print(f"全 {len(manifest)} 枚 / 処理済み {len(done)} 枚 / 今回 {len(todo)} 枚")
 
     keywords = KEYWORDS + args.extra_keyword
+    common.stop_on_signals()
+    try:
+        scan(todo, keywords, out_path)
+    except KeyboardInterrupt:
+        common.ignore_stop_signals()
+        print("\n中断しました。同じコマンドで続きから再開できます。")
+        sys.exit(130)
+
+
+def scan(todo: list[dict], keywords: list[str], out_path: Path) -> None:
     found = failed = 0
     t0 = time.perf_counter()
     with out_path.open("a") as f:
@@ -119,7 +131,7 @@ def main() -> None:
             f.flush()
             if n % 100 == 0 or n == len(todo):
                 rate = n / (time.perf_counter() - t0)
-                print(f"  {n}/{len(todo)} 枚  {rate:.2f} 枚/s  残り約 {(len(todo) - n) / rate / 60:.1f} 分  該当 {found}  失敗 {failed}")
+                print(f"  {n}/{len(todo)} 枚  {rate:.2f} 枚/s  残り約 {(len(todo) - n) / rate / 60:.1f} 分  該当 {found}  失敗 {failed}", flush=True)
 
 
 if __name__ == "__main__":

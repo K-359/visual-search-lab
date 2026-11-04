@@ -45,12 +45,6 @@ def photo_key(path: str) -> tuple[str, str] | None:
     return (str(p.parent), m.group(1)) if m else None
 
 
-def read_jsonl(path: Path) -> list[dict]:
-    if not path.exists():
-        return []
-    return [json.loads(line) for line in path.read_text().splitlines() if line]
-
-
 class Review:
     """候補の順位と、チェックの状態を持つ。"""
 
@@ -71,14 +65,14 @@ class Review:
             if key:
                 self.by_key.setdefault(key, set()).add(m["sha256"])
 
-        self.ocr = {r["sha256"]: r for r in read_jsonl(run_dir / "ocr.jsonl")}
+        self.ocr = {r["sha256"]: r for r in common.read_jsonl(run_dir / "ocr.jsonl")}
         self.ocr_missing = sum(sha not in self.ocr for sha in self.index_of)
         self._rank(model, instruction, queries)
 
         # 処理できず候補に並べられない画像は、確認できないので除外しておく
         processed = {m["path"] for m in manifest}
         self.unprocessed: dict[str, str] = {}
-        for row in read_jsonl(run_dir / "errors.jsonl"):
+        for row in common.read_jsonl(run_dir / "errors.jsonl"):
             p = Path(row["path"])
             if row["path"] not in processed and p.exists():
                 self.unprocessed[common.sha256_file(p)] = p.name
@@ -87,7 +81,7 @@ class Review:
         self.reviewed: set[str] = set(json.loads(self.reviewed_path.read_text())) if self.reviewed_path.exists() else set()
         self.manual: set[str] = set()
         self.others: dict[str, dict] = {}  # この run にない既存の項目。消さずに残す
-        for item in read_jsonl(list_path):
+        for item in common.read_jsonl(list_path):
             if item["sha256"] not in self.index_of and item.get("reason") != "unprocessed":
                 self.others[item["sha256"]] = item
             elif item.get("reason") == "manual":
