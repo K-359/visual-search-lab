@@ -8,8 +8,11 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import resource
+import signal
 import sys
+from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -113,10 +116,71 @@ def peak_memory_gb(device: str) -> dict[str, float]:
     return result
 
 
+def stop_on_signals() -> None:
+    """ターミナルを閉じたとき（SIGHUP）や kill（SIGTERM）も、Ctrl-C と同じく中断として扱う。"""
+
+    def interrupt(signum, frame):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, interrupt)
+    signal.signal(signal.SIGHUP, interrupt)
+
+
+def ignore_stop_signals() -> None:
+    """中断の後始末の途中で、2回目の Ctrl-C で止まらないようにする。"""
+    for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(s, signal.SIG_IGN)
+
+
+def read_jsonl(path: Path) -> list[dict]:
+    """JSONLを読む。書き込み中に止めて途中で切れた最後の行は捨てる。"""
+    if not path.exists():
+        return []
+    lines = path.read_text().splitlines()
+    rows = []
+    for i, line in enumerate(lines):
+        if not line.strip():
+            continue
+        try:
+            rows.append(json.loads(line))
+        except json.JSONDecodeError:
+            if i != len(lines) - 1:
+                raise
+    return rows
+
+
+def write_jsonl(path: Path, rows: list[dict]) -> None:
+    """JSONLを書き直す。途中で止めても元のファイルが壊れないよう、一時ファイルから置き換える。"""
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+    os.replace(tmp, path)
+
+
+def repair_jsonl(path: Path) -> list[dict]:
+    """途中で切れた最後の行を除いて書き直す。追記の前に呼ぶ（切れた行の後ろに続けて書かないため）。"""
+    rows = read_jsonl(path)
+    if path.exists():
+        write_jsonl(path, rows)
+    return rows
+
+
+def read_manifest(run_dir: Path) -> list[dict]:
+    """manifest.jsonl を読む。npy と行数が合わない chunk（書き込み中に止めたもの）の行は除く。"""
+    rows = read_jsonl(run_dir / "manifest.jsonl")
+    bad = set()
+    for chunk, n in Counter(r["chunk"] for r in rows).items():
+        try:
+            if np.load(run_dir / f"emb_{chunk:05d}.npy", mmap_mode="r").shape[0] != n:
+                bad.add(chunk)
+        except (OSError, ValueError):
+            bad.add(chunk)
+    return [r for r in rows if r["chunk"] not in bad]
+
+
 def load_run(run_dir: Path) -> tuple[np.ndarray, list[dict], dict]:
-    """embed_images.py の出力を (embeddings, manifest, meta) として読み込む。"""
+    """embed_images.py の出力を (embeddings, manifest, meta) として読み込む。途中までの run も読める。"""
     meta = json.loads((run_dir / "meta.json").read_text())
-    manifest = [json.loads(line) for line in (run_dir / "manifest.jsonl").read_text().splitlines() if line]
+    manifest = read_manifest(run_dir)
     chunks = sorted({m["chunk"] for m in manifest})
     embeddings = np.concatenate([np.load(run_dir / f"emb_{c:05d}.npy") for c in chunks])
     manifest.sort(key=lambda m: (m["chunk"], m["row"]))

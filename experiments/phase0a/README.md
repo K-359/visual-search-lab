@@ -18,6 +18,7 @@ uv sync
 
 | スクリプト | 用途 |
 |---|---|
+| `scan_exclusions.sh` | 除外候補の洗い出し（Embedding → OCR）をまとめて実行。`Ctrl-C` で止めても、再実行で続きから処理 |
 | `embed_images.py` | フォルダ内の画像をEmbedding化して `runs/<name>/` に保存。中断しても再実行で続きから処理 |
 | `search.py` | 日本語クエリで検索。クエリ省略で対話モード、`--html` で結果をサムネイル付きHTMLに出力 |
 | `evaluate.py` | 評価セット（JSONL）で Recall@k / MRR@10 をカテゴリ別に集計 |
