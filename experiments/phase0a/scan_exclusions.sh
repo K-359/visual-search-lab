@@ -21,7 +21,7 @@ fi
 # このスクリプトが動いている間はMacをスリープさせない（ディスプレイは消えてよい。蓋は閉じない）
 caffeinate -is -w $$ &
 
-# caffeinate や uv run を挟むと Ctrl-C が Python に届かないことがあったため、仮想環境の Python を直接使う
+# Ctrl-C を Python が確実に受け取るよう、caffeinate や uv run で包まず仮想環境の Python を直接使う
 uv sync --quiet
 PY=.venv/bin/python
 
