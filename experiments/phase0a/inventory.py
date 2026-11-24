@@ -14,18 +14,13 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from common import IMAGE_EXTS
+from common import IMAGE_EXTS, birth
 
 VIDEO_EXTS = {".mov", ".mp4", ".m4v"}
 EDITED = re.compile(r"^IMG_E\d+", re.IGNORECASE)  # 編集後の書き出し（例: IMG_E1234.HEIC）
 # Live Photosの画像と動画は同じ名前で、作成日時もほぼ同じ。番号が一周して名前が重なる
 # （イメージキャプチャが「IMG_0103 1.HEIC」のように番号を付ける）ため、日時も比べる
 LIVE_MAX_GAP_SEC = 10
-
-
-def birth(p: Path) -> float:
-    st = p.stat()
-    return getattr(st, "st_birthtime", st.st_mtime)
 
 
 def main() -> None:
