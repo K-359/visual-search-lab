@@ -78,10 +78,19 @@ Kubernetesのノード参加・離脱、taint / toleration、nodeSelector、NVID
 - AWS Organizations・IAM Identity Centerは当面使わない
 - GPUのvCPUクォータ（オンデマンド・Spotとも8 vCPU）を東京リージョンで申請する
 
-## 8. 未決定事項
+## 8. シークレット
+
+2026-11-24に決定。
+
+- PostgreSQLのパスワード、Tailscaleの認証キーなどは、**SSMパラメータストアのSecureString**（標準の階層、AWS管理のキー `aws/ssm`）に置く。追加の費用はほぼかからない [要確認]
+- 各ホストは起動時に、自分のIAMロールで必要なパラメータだけを読む。ロールが読めるパラメータは、パス（例: `/vsl/cpu/*`、`/vsl/gpu/*`）で絞る
+- 読んだ値はホスト上のファイル（権限0600）に書き、Composeの `secrets` でコンテナに渡す。環境変数やユーザーデータには平文で書かない
+- 使い捨てのGPU機には、Tailscaleの**エフェメラル**な認証キーを使い、インスタンスを削除したらTailscaleからもノードが消えるようにする。認証キーには有効期限がある [要確認]
+- Phase 2では、起動時に読んだ値からk8sのSecretを作る（External Secrets Operatorなどは必要になったら検討）
+
+## 9. 未決定事項
 
 - CPUノードのインスタンスタイプ・アーキテクチャ（Phase 0bの実測で決定）
-- シークレット管理
 - バックアップ・リストアの方式と頻度
 - 監視（ログ・メトリクス）の構成
 - 自動停止の判定方法
