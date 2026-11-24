@@ -20,7 +20,7 @@ uv sync
 |---|---|
 | `scan_exclusions.sh` | 除外候補の洗い出し（Embedding → OCR）をまとめて実行。`Ctrl-C` で止めても、再実行で続きから処理 |
 | `embed_images.py` | フォルダ内の画像をEmbedding化して `runs/<name>/` に保存。中断しても再実行で続きから処理 |
-| `search.py` | 日本語クエリで検索。クエリ省略で対話モード、`--html` で結果をサムネイル付きHTMLに出力 |
+| `search.py` | 日本語クエリで検索。クエリ省略で対話モード、`--html` で結果をサムネイル付きHTMLに出力（対話モードでは検索ごとに更新） |
 | `evaluate.py` | 評価セット（JSONL）で Recall@k / MRR@10 をカテゴリ別に集計 |
 | `bench_query.py` | クエリEmbeddingの遅延・メモリ測定と、device/dtype間の一致度確認 |
 | `inventory.py` | 書き出したフォルダの件数・サイズを拡張子別に集計（画像は開かない）。iPhoneの写真アプリの件数との照合用 |
@@ -38,8 +38,8 @@ uv run python inventory.py /Volumes/VSL/iphone-export
 # 写真を Embedding 化（長辺512pxに縮小。出力先は暗号化したSSDにする）
 uv run python embed_images.py /Volumes/VSL/iphone-export --out /Volumes/VSL/runs/2b-512 --max-side 512
 
-# 検索（対話モード）
-uv run python search.py /Volumes/VSL/runs/2b-512
+# 検索（対話モード）。HTMLをブラウザで開き、検索するたびに再読み込みすると写真で確認できる
+uv run python search.py /Volumes/VSL/runs/2b-512 --html /Volumes/VSL/search.html
 
 # 評価
 uv run python evaluate.py /Volumes/VSL/runs/2b-512 eval/queries.jsonl
