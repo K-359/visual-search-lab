@@ -1,6 +1,6 @@
 # 検索品質の評価
 
-ステータス: ドラフト。正解データはPhase 0aで写真をMacに取り込んだ後に作成する。
+ステータス: ドラフト。正解データはMVP稼働後に作成する（2026-11-24に変更。[ADR 0008](decisions/0008-evaluation-with-personal-photos.md)）。
 
 ## 1. 目的
 
