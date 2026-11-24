@@ -186,5 +186,4 @@ k3sには、EKSのIRSAやPod Identityのような、PodごとにIAMロールを�
 ## 12. 未決定事項
 
 - 起動用Lambdaの認証方式（iOSショートカットからの呼び出し方）
-- シークレット管理（[infrastructure.md](infrastructure.md)）
 - GuardDutyの要否（費用 [要確認]）と、S3データイベントの記録の要否（費用 [要確認]）
