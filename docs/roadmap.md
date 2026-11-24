@@ -26,6 +26,8 @@
 
 ### 0b: EC2での性能検証（数ドル程度）
 
+手順は [phase0b-runbook.md](setup/phase0b-runbook.md)、計測スクリプトは `experiments/phase0b/`。
+
 使う写真は、見られても困らないものを少量に限る。計測後にインスタンスとボリュームを削除する。
 
 | 測定項目 | 合格基準（仮） |
