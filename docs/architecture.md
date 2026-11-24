@@ -1,6 +1,6 @@
 # アーキテクチャ
 
-ステータス: ドラフト（Phase 2の目標構成。Phase 1はDocker Composeで同等の構成を1台で動かす）
+ステータス: ドラフト（Phase 2の目標構成。Phase 1はDocker Composeで、CPU機と使い捨てGPU機の2台で同等の構成を動かす。[ADR 0014](decisions/0014-phase1-two-hosts.md)）
 
 ## 1. 全体像
 
@@ -136,6 +136,4 @@ CPUノード・GPUノード ──VPCゲートウェイエンドポイント─�
 
 ## 10. 未決定事項
 
-- `thumbnailer` を独立Deploymentにするか、`api` 内のバックグラウンドワーカーにするか
-- 初回3万枚のサムネイル生成をCPUノードで行うか、GPUノード（CPU性能が高い）で `indexer` と同時に行うか
 - iOS SafariからのアップロードでHEICがJPEGに変換される場合の重複判定（同じ写真が別バイト列になる）[要確認]

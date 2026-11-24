@@ -25,6 +25,7 @@
 | [0011](0011-private-image-delivery.md) | 画像はAPI経由で配信し、S3のオブジェクト操作をVPC内に限定する | Accepted |
 | [0012](0012-photo-upload-scope-and-gate.md) | アップロードする写真の範囲と、全件アップロードの条件を定める | Accepted |
 | [0013](0013-exclusion-and-purge.md) | 除外はローカルの確認で行い、上げた後の削除手段を用意する | Accepted |
+| [0014](0014-phase1-two-hosts.md) | Phase 1はCPU機と使い捨てGPU機の2台で動かす | Accepted |
 
 ## テンプレート
 
