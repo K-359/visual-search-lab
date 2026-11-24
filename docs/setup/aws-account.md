@@ -181,6 +181,7 @@ aws ec2 describe-instance-type-offerings --profile vsl --region ap-northeast-1 -
 | Running On-Demand G and VT instances | vCPU | **8** | g6.xlarge（4 vCPU）を1台＋余裕 |
 | All G and VT Spot Instance Requests | vCPU | **8** | 同上（Spotでのインデックス作成用） |
 
+- 申請日: 2026-11-24（2つとも8 vCPU、ステータスは「オープン」）。承認されるとメールが届く
 - 新しいアカウントでは、承認に数日かかったり、申請より少ない値で承認されたりすることがある
 - 却下された場合は、サポートケースで用途（個人の機械学習推論の検証、使う時だけ起動、1台のみ）を説明して再申請する
 
