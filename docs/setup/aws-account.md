@@ -171,7 +171,7 @@ aws ec2 describe-instance-type-offerings --profile vsl --region ap-northeast-1 -
 
 ### 9-2. クォータを申請する
 
-現在の値（2026-10-29）: オンデマンド・Spotとも **0 vCPU**。申請しないとGPUインスタンスを1台も起動できない。
+申請前の値（2026-10-29）: オンデマンド・Spotとも **0 vCPU**。申請しないとGPUインスタンスを1台も起動できない。
 
 1. [Service Quotas](https://console.aws.amazon.com/servicequotas/) → リージョンが東京であることを確認 → **Amazon Elastic Compute Cloud (Amazon EC2)**
 2. 次の2つを検索し、それぞれ「クォータの引き上げをリクエスト」
@@ -181,7 +181,7 @@ aws ec2 describe-instance-type-offerings --profile vsl --region ap-northeast-1 -
 | Running On-Demand G and VT instances | vCPU | **8** | g6.xlarge（4 vCPU）を1台＋余裕 |
 | All G and VT Spot Instance Requests | vCPU | **8** | 同上（Spotでのインデックス作成用） |
 
-- 申請日: 2026-11-24（2つとも8 vCPU、ステータスは「オープン」）。承認されるとメールが届く
+- 申請日: 2026-11-24（2つとも8 vCPU）。同じ日に承認され、CLIでも8.0になっていることを確認した
 - 新しいアカウントでは、承認に数日かかったり、申請より少ない値で承認されたりすることがある
 - 却下された場合は、サポートケースで用途（個人の機械学習推論の検証、使う時だけ起動、1台のみ）を説明して再申請する
 
