@@ -1,0 +1,326 @@
+"""検索・アップロード・画像配信の API（architecture.md 6章）。
+
+検索クエリ・ファイル名・位置情報はログに出さない（security.md）。アクセスログもクエリ文字列を含めない。
+
+例:
+    python -m vsl.api --port 8000
+"""
+
+from __future__ import annotations
+
+import hashlib
+import logging
+import re
+import tempfile
+import time
+import uuid
+from contextlib import asynccontextmanager
+from datetime import datetime
+from pathlib import Path
+from typing import Annotated
+from urllib.parse import quote
+
+import httpx
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+from vsl import db, embedding, ids, queue, storage, vectors
+from vsl.config import get_settings
+from vsl.worker import setup_logging
+
+log = logging.getLogger("vsl.api")
+
+CONTENT_TYPES = {
+    ".heic": "image/heic",
+    ".heif": "image/heif",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".png": "image/png",
+    ".webp": "image/webp",
+}
+SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+IMMUTABLE = "private, max-age=31536000, immutable"  # 中身は SHA-256 で決まるので変わらない
+
+state: dict = {}
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    settings = get_settings()
+    with db.connect() as conn:
+        db.migrate(conn)
+    state["pool"] = db.make_pool()
+    state["storage"] = storage.get_storage()
+    state["qdrant"] = vectors.client()
+    state["http"] = httpx.Client(base_url=settings.query_embedder_url, timeout=60)
+    yield
+    state["http"].close()
+    state["pool"].close()
+
+
+app = FastAPI(title="Visual Search Lab", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.middleware("http")
+async def access_log(request: Request, call_next):
+    """メソッド・ルート・ステータス・時間だけを記録する（クエリ文字列やIDの中身は記録しない）。"""
+    t = time.perf_counter()
+    response = await call_next(request)
+    route = request.scope.get("route")
+    path = getattr(route, "path", "-")
+    log.info("%s %s %d %.0fms", request.method, path, response.status_code, (time.perf_counter() - t) * 1000)
+    return response
+
+
+def _conn():
+    return state["pool"].connection()
+
+
+def _image_out(row: dict) -> dict:
+    has_thumbnail = row["status"] in ("thumbnailed", "indexed") or (
+        row["status"] == "failed" and row["failed_stage"] == "index"
+    )
+    base = f"/api/images/{row['id']}"
+    out = {
+        "id": str(row["id"]),
+        "sha256": row["sha256"],
+        "original_name": row["original_name"],
+        "status": row["status"],
+        "width": row["width"],
+        "height": row["height"],
+        "taken_at": row["taken_at"].isoformat() if row["taken_at"] else None,
+        "is_screenshot": row["is_screenshot"],
+        "created_at": row["created_at"].isoformat(),
+        "thumbnail_url": f"{base}/thumbnail" if has_thumbnail else None,
+        "preview_url": f"{base}/preview" if has_thumbnail else None,
+        "original_url": f"{base}/original",
+    }
+    if row["status"] == "failed":
+        out["failed_stage"] = row["failed_stage"]
+        out["last_error"] = row["last_error"]
+    return out
+
+
+def _get_row(conn, image_id: uuid.UUID) -> dict:
+    row = conn.execute("SELECT * FROM images WHERE id = %s", (image_id,)).fetchone()
+    if not row:
+        raise HTTPException(404, "画像が見つかりません")
+    return row
+
+
+@app.get("/api/healthz")
+def healthz() -> dict:
+    with _conn() as conn:
+        conn.execute("SELECT 1")
+    return {"ok": True}
+
+
+# --- アップロード -------------------------------------------------------------
+
+
+def _save_upload(f: UploadFile, source: str, max_bytes: int) -> dict:
+    name = Path(f.filename or "").name
+    ctype = CONTENT_TYPES.get(Path(name).suffix.lower())
+    if not ctype:
+        return {"name": name, "result": "error", "error": "対応していない形式です"}
+    with tempfile.NamedTemporaryFile(prefix="vsl-upload-") as tmp:
+        h, size = hashlib.sha256(), 0
+        for block in iter(lambda: f.file.read(1 << 20), b""):
+            size += len(block)
+            if size > max_bytes:
+                return {"name": name, "result": "error", "error": "ファイルが大きすぎます"}
+            h.update(block)
+            tmp.write(block)
+        tmp.flush()
+        sha = h.hexdigest()
+        image_id = ids.image_id(sha)
+        with _conn() as conn:
+            if conn.execute("SELECT 1 FROM images WHERE sha256 = %s", (sha,)).fetchone():
+                return {"name": name, "result": "duplicate", "id": str(image_id), "sha256": sha}
+            # 先に原本を保存してから登録する（登録済みなのに原本がない状態を作らない）
+            state["storage"].put_file(storage.original_key(sha), Path(tmp.name), ctype)
+            cur = conn.execute(
+                """
+                INSERT INTO images (id, sha256, original_name, source, content_type, size_bytes)
+                VALUES (%s, %s, %s, %s, %s, %s) ON CONFLICT (sha256) DO NOTHING
+                """,
+                (image_id, sha, name, source, ctype, size),
+            )
+    result = "new" if cur.rowcount == 1 else "duplicate"
+    return {"name": name, "result": result, "id": str(image_id), "sha256": sha}
+
+
+@app.post("/api/images")
+def upload(
+    files: Annotated[list[UploadFile], File()],
+    source: Annotated[str, Form(pattern="^(web|import)$")] = "web",
+) -> dict:
+    max_bytes = get_settings().max_upload_mb * 1024 * 1024
+    return {"results": [_save_upload(f, source, max_bytes) for f in files]}
+
+
+class CheckRequest(BaseModel):
+    sha256: list[str] = Field(max_length=5000)
+
+
+@app.post("/api/images/check")
+def check(req: CheckRequest) -> dict:
+    """未登録の SHA-256 だけを返す（import-cli 用）。"""
+    hashes = [h.lower() for h in req.sha256]
+    if any(not SHA256_RE.match(h) for h in hashes):
+        raise HTTPException(422, "SHA-256 の形式が正しくありません")
+    with _conn() as conn:
+        found = {r["sha256"] for r in conn.execute("SELECT sha256 FROM images WHERE sha256 = ANY(%s)", (hashes,))}
+    return {"missing": [h for h in dict.fromkeys(hashes) if h not in found]}
+
+
+# --- 一覧・メタデータ・画像 ---------------------------------------------------
+
+
+@app.get("/api/images")
+def list_images(
+    status: Annotated[str | None, Query(pattern="^(received|thumbnailed|indexed|failed)$")] = None,
+    limit: Annotated[int, Query(ge=1, le=200)] = 60,
+    before: datetime | None = None,
+) -> dict:
+    """新しい順に返す。続きは、最後の created_at を before に渡して取る。"""
+    where, params = ["true"], []
+    if status:
+        where.append("status = %s")
+        params.append(status)
+    if before:
+        where.append("created_at < %s")
+        params.append(before)
+    with _conn() as conn:
+        rows = conn.execute(
+            f"SELECT * FROM images WHERE {' AND '.join(where)} ORDER BY created_at DESC LIMIT %s",
+            (*params, limit),
+        ).fetchall()
+    return {"images": [_image_out(r) for r in rows]}
+
+
+@app.get("/api/images/{image_id}")
+def get_image(image_id: uuid.UUID) -> dict:
+    with _conn() as conn:
+        return _image_out(_get_row(conn, image_id))
+
+
+def _stream(key: str, media_type: str, headers: dict) -> StreamingResponse:
+    try:
+        chunks, size = state["storage"].open_stream(key)
+    except storage.ObjectNotFound:
+        raise HTTPException(404, "画像がまだありません") from None
+    return StreamingResponse(chunks, media_type=media_type, headers={"Content-Length": str(size), **headers})
+
+
+@app.get("/api/images/{image_id}/thumbnail")
+def thumbnail(image_id: uuid.UUID) -> StreamingResponse:
+    with _conn() as conn:
+        row = _get_row(conn, image_id)
+    return _stream(storage.thumbnail_key(row["sha256"]), "image/webp", {"Cache-Control": IMMUTABLE})
+
+
+@app.get("/api/images/{image_id}/preview")
+def preview(image_id: uuid.UUID) -> StreamingResponse:
+    with _conn() as conn:
+        row = _get_row(conn, image_id)
+    return _stream(storage.preview_key(row["sha256"]), "image/webp", {"Cache-Control": IMMUTABLE})
+
+
+@app.get("/api/images/{image_id}/original")
+def original(image_id: uuid.UUID) -> StreamingResponse:
+    """原本（位置情報を含む）。Tailscale 内からだけ届く。"""
+    with _conn() as conn:
+        row = _get_row(conn, image_id)
+    disposition = f"inline; filename*=UTF-8''{quote(row['original_name'])}"
+    return _stream(
+        storage.original_key(row["sha256"]),
+        row["content_type"],
+        {"Cache-Control": IMMUTABLE, "Content-Disposition": disposition},
+    )
+
+
+# --- 処理状況・再試行・削除 ---------------------------------------------------
+
+
+@app.get("/api/status")
+def status() -> dict:
+    with _conn() as conn:
+        rows = conn.execute("SELECT status, count(*) AS n FROM images GROUP BY status").fetchall()
+    counts = {s: 0 for s in ("received", "thumbnailed", "indexed", "failed")}
+    counts.update({r["status"]: r["n"] for r in rows})
+    return {"counts": counts, "total": sum(counts.values())}
+
+
+@app.post("/api/images/{image_id}/retry")
+def retry(image_id: uuid.UUID) -> dict:
+    with _conn() as conn:
+        if not queue.retry(conn, image_id):
+            raise HTTPException(409, "失敗した画像ではありません")
+        return _image_out(_get_row(conn, image_id))
+
+
+@app.delete("/api/images/{image_id}")
+def delete(image_id: uuid.UUID) -> dict:
+    """完全削除（import-cli purge 用）。Qdrant → S3 → PostgreSQL の順に消す。
+
+    途中で失敗しても行が残るので、もう一度実行すれば最後まで消える。
+    S3 は削除マーカーを置くだけで、古いバージョンはライフサイクルで消える（ADR 0013）。
+    """
+    with _conn() as conn:
+        row = _get_row(conn, image_id)
+        vectors.delete_everywhere(state["qdrant"], image_id)
+        for key in storage.all_keys(row["sha256"]):
+            state["storage"].delete(key)
+        conn.execute("DELETE FROM images WHERE id = %s", (image_id,))
+    return {"id": str(image_id), "sha256": row["sha256"]}
+
+
+# --- 検索 ---------------------------------------------------------------------
+
+
+@app.get("/api/search")
+def search(q: Annotated[str, Query(min_length=1, max_length=200)], limit: Annotated[int, Query(ge=1, le=100)] = 30) -> dict:
+    t = time.perf_counter()
+    try:
+        res = state["http"].post("/embed", json={"texts": [q]})
+        res.raise_for_status()
+    except httpx.HTTPError:
+        raise HTTPException(503, "クエリのEmbeddingを作れませんでした（query-embedder を確認してください）") from None
+    body = res.json()
+    embed_ms = (time.perf_counter() - t) * 1000
+
+    qc = state["qdrant"]
+    target = vectors.alias_target(qc)
+    expected = embedding.collection_name(embedding.ModelInfo(**body["info"]))
+    if target is not None and target != expected:
+        # モデルや前処理が違うベクトル同士を比べても意味がない
+        raise HTTPException(503, f"検索用のモデル（{expected}）とインデックス（{target}）が一致しません")
+    hits = vectors.search(qc, body["vectors"][0], limit)
+    with _conn() as conn:
+        rows = {r["id"]: r for r in conn.execute("SELECT * FROM images WHERE id = ANY(%s)", ([h[0] for h in hits],))}
+    results = [{**_image_out(rows[i]), "score": round(s, 4)} for i, s in hits if i in rows]
+    return {
+        "results": results,
+        "indexed": target is not None,
+        "took_ms": round((time.perf_counter() - t) * 1000),
+        "embed_ms": round(embed_ms),
+    }
+
+
+def main() -> None:
+    import argparse
+
+    import uvicorn
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=8000)
+    args = ap.parse_args()
+    setup_logging()
+    uvicorn.run(app, host=args.host, port=args.port, access_log=False)
+
+
+if __name__ == "__main__":
+    main()

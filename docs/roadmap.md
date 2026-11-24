@@ -38,7 +38,7 @@
 
 ## Phase 1: Docker ComposeでMVP
 
-- [ ] api / web / query-embedder / thumbnailer / indexer / PostgreSQL / Qdrant をComposeで動かす
+- [ ] api / web / query-embedder / thumbnailer / indexer / PostgreSQL / Qdrant をComposeで動かす（2026-11-24: Macで、合成画像での取り込み・サムネイル・インデックス・検索・完全削除まで動作。EC2・S3は未確認。[手順](setup/local-dev.md)）
 - [ ] [security.md](security.md) の投入前チェックリストを満たす（全件を取り込む前に必須）
 - [ ] import-cli で、除外リストの写真を除いて取り込む
 - [ ] API経由の画像配信の性能を確認する

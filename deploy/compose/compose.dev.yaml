@@ -1,0 +1,15 @@
+# Mac での開発用。query-embedder と indexer は Mac 上で直接動かす（MPS を使うため）。
+#   docker compose -f compose.yaml -f compose.dev.yaml up -d --build
+services:
+  postgres:
+    ports: ["127.0.0.1:5432:5432"]
+  qdrant:
+    ports: ["127.0.0.1:6333:6333"]
+  api:
+    environment:
+      QUERY_EMBEDDER_URL: http://host.docker.internal:8001
+    volumes: !override
+      - ../../.data/storage:/data/storage
+  thumbnailer:
+    volumes: !override
+      - ../../.data/storage:/data/storage

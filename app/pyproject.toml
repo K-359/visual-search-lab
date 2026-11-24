@@ -1,0 +1,41 @@
+[project]
+name = "vsl"
+version = "0.1.0"
+description = "Visual Search Lab: 自分の写真を日本語で検索するサービス（Phase 1 MVP）"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "python-multipart>=0.0.18",
+    "psycopg[binary]>=3.2",
+    "psycopg-pool>=3.2",
+    "qdrant-client>=1.12",
+    "httpx>=0.28",
+    "pillow>=11",
+    "pillow-heif>=1.0",
+    "boto3>=1.35",
+]
+
+[project.optional-dependencies]
+# query-embedder と indexer だけが使う（api・thumbnailer のイメージには入れない）
+ml = [
+    "sentence-transformers[image]>=5.4",
+    "transformers>=4.57",
+    "torch>=2.8",
+]
+
+[project.scripts]
+vsl-import = "vsl.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/vsl"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -23,3 +23,9 @@ __pycache__/
 # Phase 0 experiment outputs (embeddings, thumbnails, eval sets with personal data)
 experiments/**/runs/
 experiments/**/eval/
+
+# Local development data (uploaded images, thumbnails)
+.data/
+
+# Compose secrets
+deploy/compose/secrets/
