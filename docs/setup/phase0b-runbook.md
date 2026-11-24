@@ -77,8 +77,15 @@ AMIは「Deep Learning Base OSS Nvidia Driver GPU AMI (Ubuntu 24.04)」の最新
 AMI=$(aws ssm get-parameter --name /aws/service/deeplearning/ami/x86_64/base-oss-nvidia-driver-gpu-ubuntu-24.04/latest/ami-id --query Parameter.Value --output text) && echo $AMI
 ```
 
+g6.xlarge は ap-northeast-1a と 1c にしかない。サブネットを指定しないと、提供されていない 1d が選ばれることがあるので、AZを指定する。
+空き容量がないと `InsufficientInstanceCapacity` になる（2026-11-24には1aと1cの両方で出た）。何も作られないので、時間をおくか、もう一方のAZで試す。
+
 ```bash
-ID=$(aws ec2 run-instances --image-id $AMI --instance-type g6.xlarge --iam-instance-profile Name=vsl-bench-ssm --security-group-ids $SG --metadata-options HttpTokens=required,HttpEndpoint=enabled --block-device-mappings '[{"DeviceName":"/dev/sda1","Ebs":{"VolumeSize":100,"VolumeType":"gp3","Encrypted":true,"DeleteOnTermination":true}}]' --instance-initiated-shutdown-behavior terminate --user-data $'#!/bin/bash\nshutdown -h +240' --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=vsl-bench-gpu},{Key=Project,Value=vsl}]' 'ResourceType=volume,Tags=[{Key=Project,Value=vsl}]' --query 'Instances[0].InstanceId' --output text) && echo $ID
+SUBNET=$(aws ec2 describe-subnets --filters Name=default-for-az,Values=true Name=availability-zone,Values=ap-northeast-1c --query 'Subnets[0].SubnetId' --output text)
+```
+
+```bash
+ID=$(aws ec2 run-instances --image-id $AMI --instance-type g6.xlarge --subnet-id $SUBNET --iam-instance-profile Name=vsl-bench-ssm --security-group-ids $SG --metadata-options HttpTokens=required,HttpEndpoint=enabled --block-device-mappings '[{"DeviceName":"/dev/sda1","Ebs":{"VolumeSize":100,"VolumeType":"gp3","Encrypted":true,"DeleteOnTermination":true}}]' --instance-initiated-shutdown-behavior terminate --user-data $'#!/bin/bash\nshutdown -h +240' --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=vsl-bench-gpu},{Key=Project,Value=vsl}]' 'ResourceType=volume,Tags=[{Key=Project,Value=vsl}]' --query 'Instances[0].InstanceId' --output text) && echo $ID
 ```
 
 SSMにつながるまで待つ（数分）。`Online` と出れば準備完了。
