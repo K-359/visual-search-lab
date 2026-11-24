@@ -160,7 +160,7 @@ region = ap-northeast-1
 aws ec2 describe-instance-type-offerings --profile vsl --region ap-northeast-1 --location-type availability-zone --filters Name=instance-type,Values=g6.xlarge,g5.xlarge --output table
 ```
 
-確認結果（2026-10-29）:
+確認結果（2026-10-29。2026-11-24に再確認し、同じだった）:
 
 | タイプ | 提供されているAZ | vCPU | メモリ | GPU |
 |---|---|---|---|---|
