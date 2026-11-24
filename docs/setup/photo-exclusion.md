@@ -74,7 +74,7 @@ uv run python review_exclusions.py /Volumes/VSL/runs/2b-512 --list /Volumes/VSL/
 | `reason` | 意味 |
 |---|---|
 | `manual` | 本人がチェックした写真 |
-| `same_photo` | チェックした写真と同じ番号の、編集後のコピーなど（`IMG_E1234` など） |
+| `same_photo` | チェックした写真と同じ番号で作成日時も同じ（10秒以内）、編集後のコピーなど（`IMG_E1234` など）。番号は9999の次に0001へ戻るため、番号だけでは別の年の写真と区別できない |
 | `unprocessed` | 読み込めず、確認できなかった画像。確認できないので除外しておく |
 
 ## この方法の限界

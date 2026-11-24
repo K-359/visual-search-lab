@@ -35,8 +35,11 @@ QUERIES = [
 ]
 PAGE_SIZE = 200
 STOP_AFTER = 100  # 最後の該当以降、この枚数を確認して該当がなければ終了の目安
-# 編集後のコピー（IMG_E1234）などを、原本（IMG_1234）と同じ写真として扱う
+# 編集後のコピー（IMG_E1234）などを、原本（IMG_1234）と同じ写真として扱う。
+# ファイル名の番号は9999の次に0001へ戻り、別の年の写真と番号が重なる（IMG_1234 1.HEIC など）。
+# 編集後のコピーは原本と作成日時が同じなので、日時も比べる
 SAME_PHOTO = re.compile(r"^IMG_[EO]?(\d+)", re.IGNORECASE)
+SAME_PHOTO_MAX_GAP_SEC = 10
 
 
 def photo_key(path: str) -> tuple[str, str] | None:
@@ -59,11 +62,11 @@ class Review:
         for i, m in enumerate(manifest):
             self.index_of.setdefault(m["sha256"], i)
         self.manifest = manifest
-        self.by_key: dict[tuple[str, str], set[str]] = {}
+        self.by_key: dict[tuple[str, str], dict[str, float]] = {}
         for m in manifest:
             key = photo_key(m["path"])
             if key:
-                self.by_key.setdefault(key, set()).add(m["sha256"])
+                self.by_key.setdefault(key, {})[m["sha256"]] = common.birth(Path(m["path"]))
 
         self.ocr = {r["sha256"]: r for r in common.read_jsonl(run_dir / "ocr.jsonl")}
         self.ocr_missing = sum(sha not in self.ocr for sha in self.index_of)
@@ -81,11 +84,20 @@ class Review:
         self.reviewed: set[str] = set(json.loads(self.reviewed_path.read_text())) if self.reviewed_path.exists() else set()
         self.manual: set[str] = set()
         self.others: dict[str, dict] = {}  # この run にない既存の項目。消さずに残す
+        auto: set[str] = set()
         for item in common.read_jsonl(list_path):
             if item["sha256"] not in self.index_of and item.get("reason") != "unprocessed":
                 self.others[item["sha256"]] = item
             elif item.get("reason") == "manual":
                 self.manual.add(item["sha256"])
+            elif item.get("reason") == "same_photo":
+                auto.add(item["sha256"])
+        # 自動で除外していた写真は本人が判断していないので、除外が外れたら未確認に戻す
+        released = (auto - set(self.excluded())) & self.reviewed
+        if released:
+            self.reviewed -= released
+            self.save_reviewed()
+            print(f"自動の除外が外れた {len(released)} 枚を未確認に戻しました。")
         self.save()
 
     def _rank(self, model, instruction: str, queries: list[str]) -> None:
@@ -107,8 +119,10 @@ class Review:
         result = {sha: "manual" for sha in self.manual}
         for sha in self.manual:
             key = photo_key(self.manifest[self.index_of[sha]]["path"])
-            for other in self.by_key.get(key, ()) if key else ():
-                result.setdefault(other, "same_photo")
+            group = self.by_key.get(key, {}) if key else {}
+            for other, t in group.items():
+                if abs(t - group[sha]) <= SAME_PHOTO_MAX_GAP_SEC:
+                    result.setdefault(other, "same_photo")
         for sha in self.unprocessed:
             result.setdefault(sha, "unprocessed")
         return result
@@ -139,9 +153,12 @@ class Review:
     def mark_reviewed(self, shas: list[str]) -> None:
         with self.lock:
             self.reviewed.update(s for s in shas if s in self.index_of)
-            tmp = self.reviewed_path.with_name(self.reviewed_path.name + ".tmp")
-            tmp.write_text(json.dumps(sorted(self.reviewed)))
-            os.replace(tmp, self.reviewed_path)
+            self.save_reviewed()
+
+    def save_reviewed(self) -> None:
+        tmp = self.reviewed_path.with_name(self.reviewed_path.name + ".tmp")
+        tmp.write_text(json.dumps(sorted(self.reviewed)))
+        os.replace(tmp, self.reviewed_path)
 
     def similar(self) -> list[str]:
         """チェックした写真に似ていて、まだ確認していない写真を返す。"""

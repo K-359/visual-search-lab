@@ -88,6 +88,12 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
+def birth(path: Path) -> float:
+    """ファイルの作成日時。イメージキャプチャで書き出すと撮影日時になる。"""
+    st = path.stat()
+    return getattr(st, "st_birthtime", st.st_mtime)
+
+
 def iter_images(root: Path) -> list[Path]:
     return sorted(
         p
