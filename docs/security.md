@@ -77,6 +77,7 @@
 
 - [ ] ノードのIAMロールを最小限にする。GPUノードは読み取り中心とし、原本を削除できる権限を持たせない。CPUノードにも `s3:DeleteObjectVersion` を持たせない
 - [ ] 特定のコンテナが侵害されたときの影響を確認する（下記「コンテナの権限」）
+- [ ] `api`・`thumbnailer` 以外のコンテナから、IMDS（`169.254.169.254`）に届かないことを確かめる
 - [ ] 起動用Lambdaの権限を、対象インスタンスの `StartInstances` だけにする
 
 ### 除外
@@ -101,12 +102,19 @@
 
 k3sには、EKSのIRSAやPod Identityのような、PodごとにIAMロールを分ける仕組みが標準では含まれない。何も対策しないと、ノードのIAMロールを同じノードのPodが共有するおそれがある。Docker Composeで動かすPhase 1でも同じ問題がある。
 
-方式はPhase 1〜2で決める。候補は次のとおり。
+方式は [ADR 0015](decisions/0015-container-imds-access.md) で決めた（2026-11-24）。
 
-| 案 | 内容 |
+| 対象 | AWSの権限 |
 |---|---|
-| IMDSへの到達を制限 | ホップ制限（`http-put-response-hop-limit`）やNetworkPolicyで、S3を使うコンテナ以外からIMDSに届かないようにする [要確認] |
-| k3sでIRSA相当を構築 | ServiceAccountトークンのOIDC連携を自前で構成する。学習価値はあるが手間が多い |
+| CPU機の `api`・`thumbnailer` | CPU機のIAMロールを使う（IMDS経由）。写真用バケットの読み書きと削除マーカーの作成（`s3:DeleteObject`）。`s3:DeleteObjectVersion` は持たせない |
+| CPU機の `web`・`query-embedder`・PostgreSQL・Qdrant | **IMDSに届かないようにする**。AWSの権限を持たない。`query-embedder` のモデル重みは、デプロイ時にホストのボリュームへ置く |
+| GPU機の `indexer` | GPU機のIAMロールを使う。写真用バケットとモデル用バケットの読み取りだけ |
+
+- IMDSのホップ制限は2にする。1のままだと、ブリッジネットワークのコンテナはIMDSに届かない
+- Phase 1では、CPU機のiptables（`DOCKER-USER` チェーン）で、`api`・`thumbnailer` 以外のコンテナから `169.254.169.254` への通信を遮断する。Composeで両者のIPアドレスを固定する
+- Phase 2では、同じ考え方をk3sのNetworkPolicy（egress）で書く。k3sには既定でNetworkPolicyのコントローラーが入っている [要確認]
+- `api` と `thumbnailer` は同じロールを共有する。どちらかが侵害されれば、もう一方の権限も使える
+- 遮断できているかを、各コンテナから `curl` でIMDSに接続して確かめる（投入前チェックリスト）
 
 ## 6. S3のアクセス制限
 
@@ -177,7 +185,6 @@ k3sには、EKSのIRSAやPod Identityのような、PodごとにIAMロールを�
 
 ## 12. 未決定事項
 
-- コンテナごとのAWS権限の分け方（5章）
 - 起動用Lambdaの認証方式（iOSショートカットからの呼び出し方）
 - シークレット管理（[infrastructure.md](infrastructure.md)）
 - GuardDutyの要否（費用 [要確認]）と、S3データイベントの記録の要否（費用 [要確認]）
