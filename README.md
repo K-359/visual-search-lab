@@ -4,7 +4,7 @@
 
 Kubernetes / GPU推論 / ベクトル検索 / AWS / CI/CD / 運用 を、**自分が実際に使い続けるサービス**を題材に学ぶための個人プロジェクトです。
 
-> **現在のステータス: 仕様策定中**（アプリケーションコード・インフラコードはまだありません）
+> **現在のステータス: Phase 1（MVP）の実装中**。Mac の Docker Compose で、合成画像での取り込み・検索まで動く（[開発の手順](docs/setup/local-dev.md)）
 
 ## コンセプト
 
@@ -27,6 +27,15 @@ Kubernetes / GPU推論 / ベクトル検索 / AWS / CI/CD / 運用 を、**自�
 
 詳細は [docs/architecture.md](docs/architecture.md) を参照してください。
 
+## リポジトリの構成
+
+| ディレクトリ | 内容 |
+|---|---|
+| `app/` | Python のサービス（api、thumbnailer、query-embedder、indexer、import-cli）と共通ライブラリ |
+| `web/` | React + Vite + TypeScript の画面 |
+| `deploy/compose/` | Phase 1 の Docker Compose |
+| `experiments/phase0a/` | Phase 0a の検証用スクリプト |
+
 ## ドキュメント
 
 | ドキュメント | 内容 |
@@ -41,6 +50,7 @@ Kubernetes / GPU推論 / ベクトル検索 / AWS / CI/CD / 運用 を、**自�
 | [docs/setup/aws-account.md](docs/setup/aws-account.md) | AWSアカウントの準備手順 |
 | [docs/setup/photo-export.md](docs/setup/photo-export.md) | iPhoneの写真を外付けSSDに書き出す手順 |
 | [docs/setup/photo-exclusion.md](docs/setup/photo-exclusion.md) | アップロードしない写真を除外する手順 |
+| [docs/setup/local-dev.md](docs/setup/local-dev.md) | Macでの開発（Phase 1のCompose） |
 | [docs/decisions/](docs/decisions/) | 設計判断の記録（ADR） |
 
 ## 表記ルール

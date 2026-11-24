@@ -1,0 +1,74 @@
+"""検索クエリの文を Embedding にする API（api から呼ばれる）。
+
+クエリの文はログに出さない（security.md）。
+
+例:
+    python -m vsl.query_embedder --port 8001
+"""
+
+from __future__ import annotations
+
+import argparse
+import threading
+from contextlib import asynccontextmanager
+from dataclasses import asdict
+
+import uvicorn
+from fastapi import FastAPI
+from fastapi.concurrency import run_in_threadpool
+from pydantic import BaseModel, Field
+
+from vsl import embedding
+from vsl.config import get_settings
+from vsl.worker import setup_logging
+
+state: dict = {}
+_lock = threading.Lock()  # モデルの推論は1件ずつ行う
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    state["embedder"] = embedding.make_embedder(get_settings())
+    yield
+
+
+app = FastAPI(title="vsl query-embedder", lifespan=lifespan, docs_url=None, redoc_url=None)
+
+
+class EmbedRequest(BaseModel):
+    texts: list[str] = Field(min_length=1, max_length=16)
+
+
+@app.get("/healthz")
+def healthz() -> dict:
+    return {"ok": "embedder" in state}
+
+
+@app.get("/info")
+def info() -> dict:
+    return asdict(state["embedder"].info)
+
+
+@app.post("/embed")
+async def embed(req: EmbedRequest) -> dict:
+    texts = [t[:500] for t in req.texts]
+
+    def run():
+        with _lock:
+            return state["embedder"].embed_texts(texts)
+
+    vecs = await run_in_threadpool(run)
+    return {"vectors": vecs.tolist(), "info": asdict(state["embedder"].info)}
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--port", type=int, default=8001)
+    args = ap.parse_args()
+    setup_logging()
+    uvicorn.run(app, host=args.host, port=args.port, access_log=False)
+
+
+if __name__ == "__main__":
+    main()

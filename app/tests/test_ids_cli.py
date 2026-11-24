@@ -1,0 +1,42 @@
+import io
+from pathlib import Path
+
+from vsl import cli, ids
+from vsl.embedding import FakeEmbedder, ModelInfo, collection_name
+
+
+def test_image_id_is_deterministic():
+    sha, size = ids.sha256_stream(io.BytesIO(b"abc"))
+    assert size == 3
+    assert ids.image_id(sha) == ids.image_id(sha)
+    assert ids.image_id(sha) != ids.image_id("0" * 64)
+
+
+def test_collection_name_changes_with_preprocess():
+    a = ModelInfo("Qwen/Qwen3-VL-Embedding-2B", "rev", "v1", "maxside0")
+    b = ModelInfo("Qwen/Qwen3-VL-Embedding-2B", "rev", "v1", "maxside1024")
+    assert collection_name(a) == "images_q3vl2b_v1_maxside0"
+    assert collection_name(a) != collection_name(b)
+
+
+def test_fake_embedder_never_shares_qwen_collection():
+    from vsl.config import get_settings
+
+    fake = FakeEmbedder(get_settings())
+    assert collection_name(fake.info).startswith("images_fake_")
+
+
+def test_batches_split_by_count(tmp_path: Path):
+    files = []
+    for i in range(cli.BATCH_FILES + 3):
+        p = tmp_path / f"{i}.jpg"
+        p.write_bytes(b"x")
+        files.append(p)
+    out = cli.batches(files)
+    assert [len(b) for b in out] == [cli.BATCH_FILES, 3]
+
+
+def test_read_jsonl_ignores_truncated_last_line(tmp_path: Path):
+    p = tmp_path / "x.jsonl"
+    p.write_text('{"sha256": "a"}\n{"sha2')
+    assert cli.read_jsonl(p) == [{"sha256": "a"}]

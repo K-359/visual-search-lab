@@ -1,0 +1,9 @@
+{
+  "name": "Visual Search Lab",
+  "short_name": "写真検索",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "lang": "ja"
+}

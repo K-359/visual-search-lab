@@ -1,0 +1,35 @@
+:root {
+  font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", sans-serif;
+  color: #1d1d1f;
+  background: #fff;
+  -webkit-text-size-adjust: 100%;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+.app { max-width: 1200px; margin: 0 auto; padding: env(safe-area-inset-top) 12px 24px; }
+.tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; padding: 8px 0; background: #fff; border-bottom: 1px solid #e5e5e5; }
+.tabs button { flex: 1; padding: 10px; border: 0; border-radius: 8px; background: #f2f2f7; font-size: 15px; }
+.tabs button.on { background: #1d1d1f; color: #fff; }
+main { padding-top: 12px; }
+.search { display: flex; gap: 8px; }
+.search input { flex: 1; padding: 12px; font-size: 16px; border: 1px solid #ccc; border-radius: 10px; }
+.search button, .more, .failed button { padding: 10px 16px; font-size: 15px; border: 0; border-radius: 10px; background: #0a84ff; color: #fff; }
+.more { margin: 16px auto; display: block; }
+.muted { color: #6e6e73; font-size: 13px; }
+.error { color: #d70015; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 4px; margin-top: 12px; }
+.cell { aspect-ratio: 1; padding: 0; border: 0; background: #f2f2f7; overflow: hidden; }
+.cell img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.placeholder { font-size: 12px; color: #6e6e73; }
+.status { border-collapse: collapse; margin: 8px 0; }
+.status th, .status td { padding: 6px 16px 6px 0; text-align: left; }
+.status td { font-variant-numeric: tabular-nums; }
+.failed { list-style: none; padding: 0; }
+.failed li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 0; border-bottom: 1px solid #eee; }
+.link { border: 0; background: none; color: #0a84ff; padding: 0; font-size: 15px; }
+.viewer { position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, 0.9); display: flex; align-items: center; justify-content: center; }
+.viewer-body { max-width: 100vw; max-height: 100vh; display: flex; flex-direction: column; align-items: center; }
+.viewer-body img { max-width: 100vw; max-height: calc(100vh - 64px); object-fit: contain; }
+.viewer-meta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 8px; color: #fff; font-size: 13px; }
+.viewer-meta a { color: #64d2ff; }
+.viewer-meta button { border: 0; border-radius: 8px; padding: 6px 12px; }
