@@ -1,11 +1,13 @@
 """embed_images.py で作った run に対して日本語クエリで検索する。
 
 クエリを省略すると対話モードになる（モデルを読み込んだまま何度も検索できる）。
---html を付けると結果をサムネイル付きのHTMLに書き出す。
+--html を付けると結果をサムネイル付きのHTMLに書き出す。対話モードでは検索するたびに
+書き直すので、ブラウザで開いておき、再読み込みすると最新の結果（一番上）が見られる。
+HTMLとサムネイルには写真が含まれるので、書き出し先はSSDにする。
 
 例:
     uv run python search.py runs/2b-1024 "夕焼けの海" "ラーメン"
-    uv run python search.py runs/2b-1024 --html results.html
+    uv run python search.py /Volumes/VSL/runs/2b-512 --html /Volumes/VSL/search.html
 """
 
 from __future__ import annotations
@@ -43,7 +45,7 @@ def write_html(path: Path, run_dir: Path, manifest: list[dict], results: list[tu
     parts = ["<meta charset='utf-8'><style>body{font-family:sans-serif}"
              ".g{display:flex;flex-wrap:wrap;gap:8px}.c{width:200px;font-size:11px;word-break:break-all}"
              "img{width:200px;height:200px;object-fit:cover}</style>"]
-    for query, hits in results:
+    for query, hits in reversed(results):  # 新しい検索を上に
         parts.append(f"<h2>{html.escape(query)}</h2><div class='g'>")
         for rank, (i, score) in enumerate(hits, 1):
             e = manifest[i]
@@ -51,7 +53,6 @@ def write_html(path: Path, run_dir: Path, manifest: list[dict], results: list[tu
                          f"<br>#{rank} {score:.3f}<br>{html.escape(Path(e['path']).name)}</div>")
         parts.append("</div>")
     path.write_text("\n".join(parts))
-    print(f"HTMLを書き出しました: {path.resolve()}")
 
 
 def main() -> None:
@@ -92,11 +93,11 @@ def main() -> None:
             for rank, (i, score) in enumerate(hits, 1):
                 print(f"  {rank:2d}. {score:.3f}  {manifest[i]['path']}")
             results.append((q, hits))
+        if args.html:
+            write_html(args.html, args.run_dir, manifest, results)
+            print(f"\nHTMLを更新しました（ブラウザで再読み込み）: {args.html.resolve().as_uri()}")
         if queries:
             break
-
-    if args.html and results:
-        write_html(args.html, args.run_dir, manifest, results)
 
 
 if __name__ == "__main__":
