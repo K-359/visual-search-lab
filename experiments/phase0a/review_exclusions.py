@@ -175,7 +175,8 @@ class Review:
         excluded = self.excluded()
         pending_ocr = sum(s not in self.reviewed and s not in excluded for s in self.ranked[: self.ocr_count])
         rest = self.ranked[self.ocr_count :]
-        last_hit = max((i for i, s in enumerate(rest) if s in excluded), default=-1)
+        # 自動で除外した編集後のコピーは、原本から離れた順位に並ぶことがあるので数えない
+        last_hit = max((i for i, s in enumerate(rest) if s in self.manual), default=-1)
         clean = sum(s in self.reviewed for s in rest[last_hit + 1 :])
         return {
             "excluded": len(excluded),
