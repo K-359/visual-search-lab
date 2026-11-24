@@ -81,5 +81,5 @@
 
 ## 6. 未決定事項
 
-- 検索品質の目標値（Phase 0aの結果を見て設定）
+- 検索品質の目標値（MVP稼働後に、検索ログから評価セットを作るときに設定する。[ADR 0008](decisions/0008-evaluation-with-personal-photos.md)）
 - 書類写真の検索品質が不足した場合のOCR導入

@@ -19,7 +19,7 @@
 ### 0a: Macでの品質検証（費用0円）
 - [x] 2BをM4 Mac（MPS）で動かす（スモークテスト済み。[結果ログ](../experiments/phase0a/README.md#結果ログ)）
 - [x] 全件のEmbeddingをMacで作る（長辺512px、約5時間。`/Volumes/VSL/runs/2b-512`）。1024pxは未実施（約34時間 [推測]）
-- [ ] 全件（2B・長辺512px）を `search.py` で日本語検索し、手応えを確認する
+- [x] 全件（2B・長辺512px）を `search.py` で日本語検索し、手応えを確認する（2026-11-24。「悪くない」。最初のマイルストーンを達成）
 - 評価セットの作成、入力解像度・instruction文の比較、ラベリングツールは**MVP稼働後に回す**（2026-11-24。[ADR 0008](decisions/0008-evaluation-with-personal-photos.md)）。MVPは2Bだけで検索し、8B・Rerankerは完成後に検討する
 - [x] 除外の確認ツール（`ocr_scan.py`、`review_exclusions.py`）。合成画像で動作確認済み
 - [x] アップロードしない写真の除外リストを作る（[手順](setup/photo-exclusion.md)。2026-11-24、442枚）
