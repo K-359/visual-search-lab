@@ -85,4 +85,4 @@ Kubernetesのノード参加・離脱、taint / toleration、nodeSelector、NVID
 - バックアップ・リストアの方式と頻度
 - 監視（ログ・メトリクス）の構成
 - 自動停止の判定方法
-- コンテナごとのAWS権限の分け方、起動用Lambdaの認証方式（[security.md](security.md)）
+- 起動用Lambdaの認証方式（[security.md](security.md)）
