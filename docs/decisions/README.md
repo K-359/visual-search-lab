@@ -27,6 +27,7 @@
 | [0013](0013-exclusion-and-purge.md) | 除外はローカルの確認で行い、上げた後の削除手段を用意する | Accepted |
 | [0014](0014-phase1-two-hosts.md) | Phase 1はCPU機と使い捨てGPU機の2台で動かす | Accepted |
 | [0015](0015-container-imds-access.md) | IMDSに届くコンテナを通信制限で絞る | Accepted |
+| [0016](0016-aws-resource-tagging.md) | AWSリソースにタグ project=visual-search-lab を付ける | Accepted |
 
 ## テンプレート
 
