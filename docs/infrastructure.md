@@ -88,7 +88,36 @@ Kubernetesのノード参加・離脱、taint / toleration、nodeSelector、NVID
 - 使い捨てのGPU機には、Tailscaleの**エフェメラル**な認証キーを使い、インスタンスを削除したらTailscaleからもノードが消えるようにする。認証キーには有効期限がある [要確認]
 - Phase 2では、起動時に読んだ値からk8sのSecretを作る（External Secrets Operatorなどは必要になったら検討）
 
-## 9. 未決定事項
+## 9. タグ
+
+2026-11-27に決定（[ADR 0016](decisions/0016-aws-resource-tagging.md)）。同じAWSアカウントを、別プロジェクトの nebou-ogori と共有しているため。
+
+- このプロジェクトで作るリソースには、すべて **`project=visual-search-lab`** を付ける
+  - キーは小文字の `project` にする。nebou-ogori と揃えるため
+  - 請求設定で、コスト配分タグ `project` を後で有効にする
+- Terraformでは、プロバイダの `default_tags` で付ける。Terraformのコードを書き始めるとき、最初にこの設定を入れる
+
+  ```hcl
+  provider "aws" {
+    region = "ap-northeast-1"
+    default_tags {
+      tags = {
+        project = "visual-search-lab"
+      }
+    }
+  }
+  ```
+
+- CLIで作るときは、作成コマンドの `--tags` や `--tag-specifications` で、作ると同時に付ける。例は [setup/phase0b-runbook.md](setup/phase0b-runbook.md) を参照
+- アカウント全体で共有しているもの（IAMユーザー `koki`、グループ `Admins`、予算、Cost Anomaly Detection、デフォルトVPC）には付けない
+- **nebou-ogori のリソースには触らない**。スタック `NebouOgori*`、タグ `project=nebou-ogori`、CDKのqualifier `nebouogr` のものが該当する
+- タグのないリソースは、次のコマンドで探せる。ただし、一度もタグが付いたことのないリソースは表示されない場合がある [要確認]。その場合は、サービスごとの一覧と見比べる
+
+  ```bash
+  aws resourcegroupstaggingapi get-resources --profile vsl --query 'ResourceTagMappingList[].[ResourceARN,Tags]'
+  ```
+
+## 10. 未決定事項
 
 - CPUノードのインスタンスタイプ・アーキテクチャ（Phase 0bの実測で決定）
 - バックアップ・リストアの方式と頻度

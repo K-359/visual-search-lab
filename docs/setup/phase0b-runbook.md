@@ -26,6 +26,7 @@ GPU機を1時間、CPU機を30分ずつ使うと、EBSとパブリックIPv4を�
 - 接続はSSM（Run Command）で行う。SSHを使わず、セキュリティグループのインバウンドは開けない
 - 消し忘れに備えて、インスタンスは**起動から4時間で自分で停止し、そのまま削除される**ようにする（`shutdown -h +240` と、停止時の動作「削除」）
 - EBSは暗号化し、インスタンスと一緒に削除する
+- 作るものには、すべてタグ `project=visual-search-lab` を付ける（[ADR 0016](../decisions/0016-aws-resource-tagging.md)）。同じアカウントの nebou-ogori のリソースには触らない
 
 ## 0. 準備（Mac）
 
@@ -42,7 +43,7 @@ export AWS_PROFILE=vsl AWS_REGION=ap-northeast-1
 インスタンスがSSMにつながるための最小限の権限（AWS管理ポリシー `AmazonSSMManagedInstanceCore`）だけを付ける。S3などの権限は付けない。
 
 ```bash
-aws iam create-role --role-name vsl-bench-ssm --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"ec2.amazonaws.com"},"Action":"sts:AssumeRole"}]}'
+aws iam create-role --role-name vsl-bench-ssm --assume-role-policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"ec2.amazonaws.com"},"Action":"sts:AssumeRole"}]}' --tags Key=project,Value=visual-search-lab
 ```
 
 ```bash
@@ -50,7 +51,7 @@ aws iam attach-role-policy --role-name vsl-bench-ssm --policy-arn arn:aws:iam::a
 ```
 
 ```bash
-aws iam create-instance-profile --instance-profile-name vsl-bench-ssm && aws iam add-role-to-instance-profile --instance-profile-name vsl-bench-ssm --role-name vsl-bench-ssm
+aws iam create-instance-profile --instance-profile-name vsl-bench-ssm --tags Key=project,Value=visual-search-lab && aws iam add-role-to-instance-profile --instance-profile-name vsl-bench-ssm --role-name vsl-bench-ssm
 ```
 
 ## 2. インバウンドを開けないセキュリティグループを作る【AWSの変更】（初回だけ）
@@ -58,7 +59,7 @@ aws iam create-instance-profile --instance-profile-name vsl-bench-ssm && aws iam
 新しく作ったセキュリティグループは、インバウンドなし・アウトバウンドすべて許可になる。アウトバウンドは、ライブラリとモデルの取得（PyPI・Hugging Face）とSSMに使う。
 
 ```bash
-VPC=$(aws ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[0].VpcId' --output text) && aws ec2 create-security-group --group-name vsl-bench --description "Phase 0b benchmark (no inbound)" --vpc-id $VPC --query GroupId --output text
+VPC=$(aws ec2 describe-vpcs --filters Name=is-default,Values=true --query 'Vpcs[0].VpcId' --output text) && aws ec2 create-security-group --group-name vsl-bench --description "Phase 0b benchmark (no inbound)" --vpc-id $VPC --tag-specifications 'ResourceType=security-group,Tags=[{Key=project,Value=visual-search-lab}]' --query GroupId --output text
 ```
 
 表示された `sg-...` を控える。
@@ -85,7 +86,7 @@ SUBNET=$(aws ec2 describe-subnets --filters Name=default-for-az,Values=true Name
 ```
 
 ```bash
-ID=$(aws ec2 run-instances --image-id $AMI --instance-type g6.xlarge --subnet-id $SUBNET --iam-instance-profile Name=vsl-bench-ssm --security-group-ids $SG --metadata-options HttpTokens=required,HttpEndpoint=enabled --block-device-mappings '[{"DeviceName":"/dev/sda1","Ebs":{"VolumeSize":100,"VolumeType":"gp3","Encrypted":true,"DeleteOnTermination":true}}]' --instance-initiated-shutdown-behavior terminate --user-data $'#!/bin/bash\nshutdown -h +240' --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=vsl-bench-gpu},{Key=Project,Value=vsl}]' 'ResourceType=volume,Tags=[{Key=Project,Value=vsl}]' --query 'Instances[0].InstanceId' --output text) && echo $ID
+ID=$(aws ec2 run-instances --image-id $AMI --instance-type g6.xlarge --subnet-id $SUBNET --iam-instance-profile Name=vsl-bench-ssm --security-group-ids $SG --metadata-options HttpTokens=required,HttpEndpoint=enabled --block-device-mappings '[{"DeviceName":"/dev/sda1","Ebs":{"VolumeSize":100,"VolumeType":"gp3","Encrypted":true,"DeleteOnTermination":true}}]' --instance-initiated-shutdown-behavior terminate --user-data $'#!/bin/bash\nshutdown -h +240' --tag-specifications 'ResourceType=instance,Tags=[{Key=Name,Value=vsl-bench-gpu},{Key=project,Value=visual-search-lab}]' 'ResourceType=volume,Tags=[{Key=project,Value=visual-search-lab}]' --query 'Instances[0].InstanceId' --output text) && echo $ID
 ```
 
 SSMにつながるまで待つ（数分）。`Online` と出れば準備完了。
@@ -140,7 +141,7 @@ TYPE=m7g.xlarge ARCH=arm64
 ```
 
 ```bash
-AMI=$(aws ssm get-parameter --name /aws/service/canonical/ubuntu/server/24.04/stable/current/$ARCH/hvm/ebs-gp3/ami-id --query Parameter.Value --output text) && ID=$(aws ec2 run-instances --image-id $AMI --instance-type $TYPE --iam-instance-profile Name=vsl-bench-ssm --security-group-ids $SG --metadata-options HttpTokens=required,HttpEndpoint=enabled --block-device-mappings '[{"DeviceName":"/dev/sda1","Ebs":{"VolumeSize":40,"VolumeType":"gp3","Encrypted":true,"DeleteOnTermination":true}}]' --instance-initiated-shutdown-behavior terminate --user-data $'#!/bin/bash\nshutdown -h +240' --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=vsl-bench-$TYPE},{Key=Project,Value=vsl}]" 'ResourceType=volume,Tags=[{Key=Project,Value=vsl}]' --query 'Instances[0].InstanceId' --output text) && echo $ID
+AMI=$(aws ssm get-parameter --name /aws/service/canonical/ubuntu/server/24.04/stable/current/$ARCH/hvm/ebs-gp3/ami-id --query Parameter.Value --output text) && ID=$(aws ec2 run-instances --image-id $AMI --instance-type $TYPE --iam-instance-profile Name=vsl-bench-ssm --security-group-ids $SG --metadata-options HttpTokens=required,HttpEndpoint=enabled --block-device-mappings '[{"DeviceName":"/dev/sda1","Ebs":{"VolumeSize":40,"VolumeType":"gp3","Encrypted":true,"DeleteOnTermination":true}}]' --instance-initiated-shutdown-behavior terminate --user-data $'#!/bin/bash\nshutdown -h +240' --tag-specifications "ResourceType=instance,Tags=[{Key=Name,Value=vsl-bench-$TYPE},{Key=project,Value=visual-search-lab}]" 'ResourceType=volume,Tags=[{Key=project,Value=visual-search-lab}]' --query 'Instances[0].InstanceId' --output text) && echo $ID
 ```
 
 3-1と同じように `Online` になるまで待ってから、計測する。
@@ -170,7 +171,7 @@ experiments/phase0b/run_remote.sh $ID consistency --a cpu:bf16 --b cpu:fp32
 インスタンスとボリュームが残っていないことを確かめる。何も表示されなければよい。
 
 ```bash
-aws ec2 describe-instances --filters Name=tag:Project,Values=vsl Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' --output text; aws ec2 describe-volumes --filters Name=tag:Project,Values=vsl --query 'Volumes[].VolumeId' --output text
+aws ec2 describe-instances --filters Name=tag:project,Values=visual-search-lab Name=instance-state-name,Values=pending,running,stopping,stopped --query 'Reservations[].Instances[].InstanceId' --output text; aws ec2 describe-volumes --filters Name=tag:project,Values=visual-search-lab --query 'Volumes[].VolumeId' --output text
 ```
 
 IAMロールとセキュリティグループは費用がかからないので、Phase 1まで残してよい。
