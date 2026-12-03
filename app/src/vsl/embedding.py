@@ -3,6 +3,9 @@
 前処理・instruction・モデルの読み込みを、検索側とインデックス側で必ず同じにするためのもの
 （architecture.md 3章）。値を変えたら INSTRUCTION_VER / PREPROCESS_VER を上げ、全件を作り直す。
 
+モデルは WeMM-Embedding-2B（ADR 0017）。transformers の版によって出力が変わるので、
+pyproject.toml で版を固定し、query-embedder と indexer を同じイメージで動かす。
+
 torch などの重い依存は、使うときに読み込む（api・thumbnailer のイメージには入れない）。
 """
 
@@ -19,16 +22,34 @@ from PIL import Image, ImageOps
 from vsl.config import Settings
 from vsl.imaging import to_rgb
 
-# モデルカードの既定の instruction。Phase 0a と同じ（experiments/phase0a/common.py）
-DOC_INSTRUCTION = "Represent the user's input."
-QUERY_INSTRUCTION = "Retrieve images that match the user's query."
+# WeMM-Embedding には instruction がない。モデルカードどおり encode_query / encode_document を使う
 INSTRUCTION_VER = "v1"
 DIM = 2048
+# 前処理（qwen-vl-utils）の既定の上限は約1,680万画素（1枚で最大16,384トークン）で、
+# iPhoneの原寸がほぼそのまま入ってしまう。長辺の上限を必ず指定する
+MIN_MAX_SIDE = 64
 
 
 def preprocess_ver(max_side: int) -> str:
-    # 0 はモデルの前処理の上限（max_pixels）に任せる
     return f"maxside{max_side}"
+
+
+def fast_causal_conv1d(x, weight, bias=None, activation=None, seq_idx=None):
+    """Qwen3.5 の linear attention にある、深さ方向の因果的畳み込み（x: [B, C, L]、weight: [C, K]）。
+
+    専用ライブラリ（causal-conv1d、CUDA専用）がないと、transformers は nn.Conv1d(groups=チャネル数) で
+    計算する。CPU ではこれが遅い経路になり、クエリの処理時間の約7割を占めた（M4 Macで p95 1.35秒）。
+    カーネル幅は4なので、ずらして掛けて足すだけで同じ結果になる（experiments/phase0a-wemm）。
+    """
+    import torch.nn.functional as F
+
+    k = weight.shape[1]
+    length = x.shape[-1]
+    xp = F.pad(x, (k - 1, 0))
+    out = sum(xp[:, :, i : i + length] * weight[:, i, None] for i in range(k))
+    if bias is not None:
+        out = out + bias[:, None]
+    return F.silu(out) if activation in ("silu", "swish") else out
 
 
 def load_image(data: bytes, max_side: int) -> Image.Image:
@@ -50,7 +71,7 @@ class ModelInfo:
 
 def collection_name(info: ModelInfo) -> str:
     """モデル・前処理・instruction が変わったら、別のコレクションに作り直す（blue/green）。"""
-    model = info.model_id.split("/")[-1].lower().replace("qwen3-vl-embedding-", "q3vl")
+    model = info.model_id.split("/")[-1].lower().replace("qwen3-vl-embedding-", "q3vl").replace("-embedding-", "")
     return f"images_{model}_{info.instruction_ver}_{info.preprocess_ver}".replace("-", "_")
 
 
@@ -61,11 +82,13 @@ class Embedder(Protocol):
     def embed_images(self, images: list[Image.Image]) -> np.ndarray: ...
 
 
-class QwenEmbedder:
+class WeMMEmbedder:
     def __init__(self, settings: Settings):
         import torch
         from sentence_transformers import SentenceTransformer
 
+        if settings.max_side < MIN_MAX_SIDE:
+            raise ValueError(f"MAX_SIDE={settings.max_side} は使えません。長辺の上限（例: 1280）を指定してください")
         device = settings.device
         if device == "auto":
             device = "cuda" if torch.cuda.is_available() else "mps" if torch.backends.mps.is_available() else "cpu"
@@ -73,12 +96,21 @@ class QwenEmbedder:
         if dtype == "auto":
             dtype = "fp32" if device == "cpu" else "bf16"
         self.device = device
+        # モデルのリポジトリにある Python コード（modeling_*.py）を実行する。リビジョンを固定し、
+        # 中身を確認したもの（experiments/phase0a-wemm/README.md）だけを使う
         self.model = SentenceTransformer(
             settings.model_id,
             revision=settings.model_revision,
+            trust_remote_code=True,
             device=device,
             model_kwargs={"dtype": {"fp32": torch.float32, "bf16": torch.bfloat16, "fp16": torch.float16}[dtype]},
         )
+        for m in self.model.modules():
+            if hasattr(m, "causal_conv1d_fn") and hasattr(m, "conv1d") and m.causal_conv1d_fn is None:
+                m.causal_conv1d_fn = fast_causal_conv1d
+            # 次のトークンを予測する層（約5億パラメータ）は、Embedding では使わない
+            if hasattr(m, "lm_head") and hasattr(m, "embedding"):
+                m.lm_head = torch.nn.Identity()
         self.info = ModelInfo(
             model_id=settings.model_id,
             model_revision=settings.model_revision,
@@ -87,13 +119,11 @@ class QwenEmbedder:
         )
 
     def embed_texts(self, texts: list[str]) -> np.ndarray:
-        return self.model.encode(
-            texts, prompt=QUERY_INSTRUCTION, convert_to_numpy=True, show_progress_bar=False
-        ).astype(np.float32)
+        return self.model.encode_query(texts, convert_to_numpy=True, show_progress_bar=False).astype(np.float32)
 
     def embed_images(self, images: list[Image.Image], batch_size: int = 4) -> np.ndarray:
-        return self.model.encode(
-            images, prompt=DOC_INSTRUCTION, batch_size=batch_size, convert_to_numpy=True, show_progress_bar=False
+        return self.model.encode_document(
+            images, batch_size=batch_size, convert_to_numpy=True, show_progress_bar=False
         ).astype(np.float32)
 
 
@@ -124,4 +154,4 @@ class FakeEmbedder:
 def make_embedder(settings: Settings) -> Embedder:
     if settings.embedding_backend == "fake":
         return FakeEmbedder(settings)
-    return QwenEmbedder(settings)
+    return WeMMEmbedder(settings)

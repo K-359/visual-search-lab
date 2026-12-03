@@ -18,8 +18,8 @@ DIR=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$DIR/results"
 
 # 計測環境のライブラリは、Phase 0a・app と同じ版に固定する
-PKGS="torch==2.15.0 torchvision==0.29.2 transformers==5.24.0 sentence-transformers==6.3.0 pillow==13.0.0 pillow-heif==1.8.1 numpy==2.5.5"
-REVISION=9f2f7e710d6d81056aa5c0a4f04764fec6bb7bda
+PKGS="torch==2.15.0 torchvision==0.29.2 transformers==5.2.0 sentence-transformers==6.3.0 qwen-vl-utils==0.0.14 pillow==13.0.0 pillow-heif==1.8.1 numpy==2.5.5"
+REVISION=bbd6cd4bf52cfc6716f752a2df80b2706720bd95
 
 lines=("set -euo pipefail" "export HOME=/root HF_HOME=/opt/vsl/hf" "mkdir -p /opt/vsl && cd /opt/vsl")
 if [ "$1" = setup ]; then
@@ -29,7 +29,7 @@ if [ "$1" = setup ]; then
     "[ -x boot/bin/uv ] || (python3 -m venv boot && boot/bin/pip install -q uv==0.13.9)"
     "boot/bin/uv venv --python 3.12 --allow-existing venv"
     "boot/bin/uv pip install --python venv/bin/python -q $PKGS"
-    "venv/bin/python -c \"from huggingface_hub import snapshot_download as s; print(s('Qwen/Qwen3-VL-Embedding-2B', revision='$REVISION'))\""
+    "venv/bin/python -c \"from huggingface_hub import snapshot_download as s; print(s('tencent/WeMM-Embedding-2B', revision='$REVISION'))\""
     "df -h / | tail -1"
   )
 else

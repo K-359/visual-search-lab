@@ -4,7 +4,7 @@ Ctrl-C などで途中で止めても、同じコマンドで再実行すれば�
 止めたときにやり直しになるのは、処理中の chunk（既定64枚、512pxで約1分）だけ。
 
 例:
-    uv run python embed_images.py ~/Pictures/export --out runs/2b-1024 --max-side 1024
+    uv run python embed_images.py ~/Pictures/export --out runs/wemm-1024 --max-side 1024
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ def encode_all(model, args, device: str, todo: list[Path], out: Path, next_chunk
             continue
 
         t = time.perf_counter()
-        emb = model.encode(imgs, prompt=args.instruction, batch_size=args.batch_size, convert_to_numpy=True)
+        emb = common.encode_images(model, imgs, args.instruction, args.batch_size)
         common.sync_device(device)
         stats["encode_sec"] += time.perf_counter() - t
 
@@ -64,14 +64,14 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("image_dir", type=Path)
     ap.add_argument("--out", type=Path, required=True, help="出力先ディレクトリ（runs/<name>）")
-    ap.add_argument("--model", default="2b", help="2b / 8b / Hugging Face のモデルID")
+    ap.add_argument("--model", default=common.DEFAULT_MODEL, help="wemm / 2b / 8b / Hugging Face のモデルID")
     ap.add_argument("--device", default="auto", help="auto / mps / cuda / cpu")
     ap.add_argument("--dtype", default="bf16", choices=common.DTYPES)
     ap.add_argument("--max-side", type=int, default=1024, help="入力画像の長辺の上限（0で縮小しない）")
     ap.add_argument("--batch-size", type=int, default=4)
     ap.add_argument("--chunk-size", type=int, default=64, help="この枚数ごとにディスクへ書き出す")
     ap.add_argument("--limit", type=int, default=0, help="先頭からN枚だけ処理する（0で全件）")
-    ap.add_argument("--instruction", default=common.DOC_INSTRUCTION)
+    ap.add_argument("--instruction", default=None, help="Qwen のみ。省略時はモデルカードの既定")
     args = ap.parse_args()
 
     device = common.pick_device(args.device)
@@ -86,7 +86,7 @@ def main() -> None:
         "model_id": model_id,
         "dtype": args.dtype,
         "max_side": args.max_side,
-        "instruction": args.instruction,
+        "instruction": common.doc_instruction(model_id, args.instruction),
     }
     meta = json.loads(meta_path.read_text()) if meta_path.exists() else {}
     diff = {k: (meta.get(k), v) for k, v in settings.items() if meta and meta.get(k) != v}

@@ -18,10 +18,13 @@ dependencies = [
 
 [project.optional-dependencies]
 # query-embedder と indexer だけが使う（api・thumbnailer のイメージには入れない）
+# transformers は版によって前処理が変わり、ベクトルがずれる（cos 最小 0.95）。モデルカードの推奨に固定する（ADR 0017）
 ml = [
-    "sentence-transformers[image]>=5.4",
-    "transformers>=4.57",
+    "sentence-transformers[image]>=5.7",
+    "transformers==5.2.0",
+    "qwen-vl-utils==0.0.14",
     "torch>=2.8",
+    "torchvision",  # qwen-vl-utils が import する
 ]
 
 [project.scripts]

@@ -6,8 +6,8 @@
 HTMLとサムネイルには写真が含まれるので、書き出し先はSSDにする。
 
 例:
-    uv run python search.py runs/2b-1024 "夕焼けの海" "ラーメン"
-    uv run python search.py /Volumes/VSL/runs/2b-512 --html /Volumes/VSL/search.html
+    uv run python search.py runs/wemm-1024 "夕焼けの海" "ラーメン"
+    uv run python search.py /Volumes/VSL/runs/wemm-512 --html /Volumes/VSL/search.html
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ import common
 
 
 def search(model, embeddings: np.ndarray, query: str, instruction: str, top_k: int):
-    q = model.encode([query], prompt=instruction, convert_to_numpy=True)[0].astype(np.float32)
+    q = common.encode_query(model, [query], instruction)[0]
     # 両方とも正規化済みなので内積 = cos類似度
     scores = embeddings @ q
     idx = np.argsort(-scores)[:top_k]
@@ -62,7 +62,7 @@ def main() -> None:
     ap.add_argument("--top-k", type=int, default=10)
     ap.add_argument("--device", default="auto")
     ap.add_argument("--dtype", default=None, help="省略時は run と同じ dtype（cpu なら fp32）")
-    ap.add_argument("--instruction", default=common.QUERY_INSTRUCTION)
+    ap.add_argument("--instruction", default=None, help="Qwen のみ。省略時はモデルカードの既定")
     ap.add_argument("--html", type=Path)
     args = ap.parse_args()
 

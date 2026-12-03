@@ -19,5 +19,6 @@ FROM base AS ml
 RUN uv sync --locked --no-dev --extra ml --no-install-project
 COPY src ./src
 RUN uv sync --locked --no-dev --extra ml
-ENV PATH=/app/.venv/bin:$PATH HF_HUB_OFFLINE=1
+# モデルのリポジトリの Python コード（trust_remote_code）は、HF_HOME が読み取り専用なので別の場所に展開させる
+ENV PATH=/app/.venv/bin:$PATH HF_HUB_OFFLINE=1 HF_MODULES_CACHE=/tmp/hf-modules
 USER vsl

@@ -43,7 +43,7 @@ def encode_all(model, device: str, instruction: str) -> tuple[np.ndarray, list[f
     vecs, latencies = [], []
     for q in QUERIES:
         t = time.perf_counter()
-        v = model.encode([q], prompt=instruction, convert_to_numpy=True)[0]
+        v = common.encode_query(model, [q], instruction)[0]
         common.sync_device(device)
         latencies.append((time.perf_counter() - t) * 1000)
         vecs.append(v.astype(np.float32))
@@ -52,13 +52,13 @@ def encode_all(model, device: str, instruction: str) -> tuple[np.ndarray, list[f
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--model", default="2b")
+    ap.add_argument("--model", default=common.DEFAULT_MODEL)
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--dtype", default="fp32", choices=common.DTYPES)
     ap.add_argument("--rounds", type=int, default=3, help="クエリ一覧を何周するか（1周目はウォームアップとして除外）")
     ap.add_argument("--compare-device")
     ap.add_argument("--compare-dtype", default="bf16", choices=common.DTYPES)
-    ap.add_argument("--instruction", default=common.QUERY_INSTRUCTION)
+    ap.add_argument("--instruction", default=None, help="Qwen のみ。省略時はモデルカードの既定")
     args = ap.parse_args()
 
     t = time.perf_counter()

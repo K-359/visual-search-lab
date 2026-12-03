@@ -4,8 +4,8 @@
 サーバーはこのMacの中（127.0.0.1）だけで動き、写真は外に出ない。チェックするたびに保存する。
 
 例:
-    uv run python review_exclusions.py /Volumes/VSL/runs/2b-1024 --list /Volumes/VSL/exclude/exclude.jsonl
-    uv run python review_exclusions.py /Volumes/VSL/runs/2b-1024 --list /Volumes/VSL/exclude/exclude.jsonl --extra-query 水着
+    uv run python review_exclusions.py /Volumes/VSL/runs/wemm-512 --list /Volumes/VSL/exclude/exclude.jsonl
+    uv run python review_exclusions.py /Volumes/VSL/runs/wemm-512 --list /Volumes/VSL/exclude/exclude.jsonl --extra-query 水着
 """
 
 from __future__ import annotations
@@ -101,7 +101,7 @@ class Review:
         self.save()
 
     def _rank(self, model, instruction: str, queries: list[str]) -> None:
-        q = model.encode(queries, prompt=instruction, convert_to_numpy=True).astype(np.float32)
+        q = common.encode_query(model, queries, instruction)
         scores = self.embeddings @ q.T
         self.score = scores.max(axis=1)
         self.best_query = [queries[j] for j in scores.argmax(axis=1)]
@@ -369,7 +369,7 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=0, help="0で空いているポートを使う")
     ap.add_argument("--device", default="auto")
     ap.add_argument("--dtype", default=None, help="省略時は run と同じ dtype（cpu なら fp32）")
-    ap.add_argument("--instruction", default=common.QUERY_INSTRUCTION)
+    ap.add_argument("--instruction", default=None, help="Qwen のみ。省略時はモデルカードの既定")
     args = ap.parse_args()
 
     if not str(args.run_dir.resolve()).startswith("/Volumes/"):

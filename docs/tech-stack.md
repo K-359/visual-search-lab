@@ -11,7 +11,7 @@
 
 | 領域 | 採用 | 状態 | 理由・備考 | ADR |
 |---|---|---|---|---|
-| Embeddingモデル | Qwen3-VL-Embedding-2B | 確定 | 2048次元（64〜2048で可変, MRL）、Apache-2.0、sentence-transformers対応（モデルカードで確認済み）。検索をCPUで行うため。8BはCPU推論が重く、8Bと2Bのベクトル空間は互換性がない。8Bとの比較は行わない | [0002](decisions/0002-embedding-model-2b.md) |
+| Embeddingモデル | WeMM-Embedding-2B | 確定 | 2048次元（64〜2048で可変, MRL）、Apache-2.0。MMEB-v2 で Qwen3-VL-Embedding-2B より約5点高い。`trust_remote_code` が必要で、transformers 5.2.0 に固定する。CPUでは畳み込みの置き換えが必要（[experiments/phase0a-wemm](../experiments/phase0a-wemm/README.md)） | [0017](decisions/0017-embedding-model-wemm-2b.md)（[0002](decisions/0002-embedding-model-2b.md) を置き換え） |
 | 推論実装 | sentence-transformers（PyTorch） | 仮 | モデルカードで公式にサポートされている。vLLM・ONNX等の最適化は必要になってから | ― |
 | バックエンド | FastAPI（Python） | 確定 | 推論コードと言語を揃えられる | ― |
 | フロントエンド | React + Vite + TypeScript（SPA, PWA） | 確定 | 画像グリッド・一括アップロードを作りやすい。静的配信でk8s上もシンプル。SSRは不要なのでNext.jsは過剰 | [0005](decisions/0005-frontend-react-spa.md) |

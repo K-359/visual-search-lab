@@ -1,7 +1,9 @@
 # Phase 0a: Mac上でのモデル検証
 
-Qwen3-VL-Embedding の品質と速度を、M4 Mac上で検証するための**使い捨てスクリプト**です。
-本番コードではありません。ここで固まった前処理・instruction は、後で共通ライブラリ `embedding` に移植します。
+Embeddingモデルの品質と速度を M4 Mac 上で検証し、除外候補を洗い出すための**使い捨てスクリプト**です。
+本番コードではありません。前処理とモデルの読み込みは、共通ライブラリ `app/src/vsl/embedding.py` と揃えています。
+
+モデルの既定は WeMM-Embedding-2B です（2026-12-03 に Qwen3-VL-Embedding-2B から変更。[ADR 0017](../../docs/decisions/0017-embedding-model-wemm-2b.md)）。`--model 2b` で以前のモデルも使えます。下の結果ログの多くは以前のモデルで測ったものです。WeMM との比較は [phase0a-wemm](../phase0a-wemm/README.md) を参照してください。
 
 計画は [docs/roadmap.md](../../docs/roadmap.md)、評価方針は [docs/evaluation.md](../../docs/evaluation.md) を参照してください。
 
@@ -12,7 +14,7 @@ cd experiments/phase0a
 uv sync
 ```
 
-初回実行時にHugging Faceからモデルをダウンロードします（2Bで約4GB）。
+初回実行時にHugging Faceからモデルをダウンロードします（WeMM-Embedding-2Bで約5.4GB）。
 
 ## スクリプト
 
@@ -27,7 +29,7 @@ uv sync
 | `ocr_scan.py` | Mac内蔵のOCRで機密情報らしい語や番号を探す。読み取った文字列は保存しない |
 | `review_exclusions.py` | 除外候補をブラウザで確認し、除外リストに保存する（[手順](../../docs/setup/photo-exclusion.md)） |
 | `make_samples.py` | 動作確認用の合成画像と評価セットを生成 |
-| `common.py` | 前処理（EXIF回転補正・HEIC・縮小）、instruction、モデル読み込み |
+| `common.py` | 前処理（EXIF回転補正・HEIC・縮小）、モデル読み込み、クエリ・画像のEmbedding |
 
 ## 使い方
 
@@ -36,13 +38,13 @@ uv sync
 uv run python inventory.py /Volumes/VSL/iphone-export
 
 # 写真を Embedding 化（長辺512pxに縮小。出力先は暗号化したSSDにする）
-uv run python embed_images.py /Volumes/VSL/iphone-export --out /Volumes/VSL/runs/2b-512 --max-side 512
+uv run python embed_images.py /Volumes/VSL/iphone-export --out /Volumes/VSL/runs/wemm-512 --max-side 512
 
 # 検索（対話モード）。HTMLをブラウザで開き、検索するたびに再読み込みすると写真で確認できる
-uv run python search.py /Volumes/VSL/runs/2b-512 --html /Volumes/VSL/search.html
+uv run python search.py /Volumes/VSL/runs/wemm-512 --html /Volumes/VSL/search.html
 
 # 評価
-uv run python evaluate.py /Volumes/VSL/runs/2b-512 eval/queries.jsonl
+uv run python evaluate.py /Volumes/VSL/runs/wemm-512 eval/queries.jsonl
 ```
 
 `data/`（画像）、`runs/`（Embedding・サムネイル）、`eval/`（評価セット）は個人データを含むため、gitの管理対象外です。実際の写真を処理するときは、`--out` を暗号化したSSDにしてください。

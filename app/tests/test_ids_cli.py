@@ -13,13 +13,20 @@ def test_image_id_is_deterministic():
 
 
 def test_collection_name_changes_with_preprocess():
-    a = ModelInfo("Qwen/Qwen3-VL-Embedding-2B", "rev", "v1", "maxside0")
-    b = ModelInfo("Qwen/Qwen3-VL-Embedding-2B", "rev", "v1", "maxside1024")
-    assert collection_name(a) == "images_q3vl2b_v1_maxside0"
+    a = ModelInfo("tencent/WeMM-Embedding-2B", "rev", "v1", "maxside1280")
+    b = ModelInfo("tencent/WeMM-Embedding-2B", "rev", "v1", "maxside1024")
+    assert collection_name(a) == "images_wemm2b_v1_maxside1280"
     assert collection_name(a) != collection_name(b)
 
 
-def test_fake_embedder_never_shares_qwen_collection():
+def test_collection_name_changes_with_model():
+    old = ModelInfo("Qwen/Qwen3-VL-Embedding-2B", "rev", "v1", "maxside1280")
+    new = ModelInfo("tencent/WeMM-Embedding-2B", "rev", "v1", "maxside1280")
+    assert collection_name(old) == "images_q3vl2b_v1_maxside1280"
+    assert collection_name(old) != collection_name(new)
+
+
+def test_fake_embedder_never_shares_real_collection():
     from vsl.config import get_settings
 
     fake = FakeEmbedder(get_settings())

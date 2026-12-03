@@ -1,6 +1,6 @@
 # 0002. EmbeddingモデルにQwen3-VL-Embedding-2Bを採用する
 
-- ステータス: Accepted
+- ステータス: Superseded by [0017](0017-embedding-model-wemm-2b.md)
 - 日付: 2026-10-27（2026-10-29 更新: 8Bとの比較を取りやめて確定）
 
 ## コンテキスト

@@ -1,7 +1,7 @@
 """Phase 0b: EC2 での性能計測（1ファイルで完結する。リポジトリを EC2 に置かずに済むようにするため）。
 
 実際の写真は使わない。計測用の画像はこのスクリプトが合成する。
-前処理・instruction は app/src/vsl/embedding.py と同じにする（app/tests/test_bench.py で確かめる）。
+前処理・モデルの読み込みは app/src/vsl/embedding.py と同じにする（app/tests/test_bench.py で確かめる）。
 
 サブコマンド:
     env            環境（CPU・メモリ・GPU・ライブラリ）を表示する
@@ -10,7 +10,7 @@
     consistency    2つの設定（例: cuda:bf16 と cpu:fp32）で作ったベクトルの一致度
 
 例:
-    python bench.py throughput --device cuda --max-sides 0,1024 --batch-sizes 4,8,16
+    python bench.py throughput --device cuda --max-sides 768,1024,1280 --batch-sizes 4,8,16
     python bench.py query-latency --device cpu --dtype fp32
     python bench.py consistency --a cuda:bf16 --b cpu:fp32
 """
@@ -36,10 +36,8 @@ from pillow_heif import register_heif_opener
 
 register_heif_opener()
 
-MODEL_ID = "Qwen/Qwen3-VL-Embedding-2B"
-MODEL_REVISION = "9f2f7e710d6d81056aa5c0a4f04764fec6bb7bda"
-DOC_INSTRUCTION = "Represent the user's input."
-QUERY_INSTRUCTION = "Retrieve images that match the user's query."
+MODEL_ID = "tencent/WeMM-Embedding-2B"
+MODEL_REVISION = "bbd6cd4bf52cfc6716f752a2df80b2706720bd95"
 
 QUERIES = [
     "沖縄の海で撮った夕焼け", "京都で食べた抹茶パフェ", "家で作ったカレー", "去年の健康診断の結果",
@@ -78,6 +76,28 @@ def load_image(data: bytes, max_side: int) -> Image.Image:
     return out
 
 
+def fast_causal_conv1d(x, weight, bias=None, activation=None, seq_idx=None):
+    import torch.nn.functional as F
+
+    k = weight.shape[1]
+    length = x.shape[-1]
+    xp = F.pad(x, (k - 1, 0))
+    out = sum(xp[:, :, i : i + length] * weight[:, i, None] for i in range(k))
+    if bias is not None:
+        out = out + bias[:, None]
+    return F.silu(out) if activation in ("silu", "swish") else out
+
+
+def patch_model(model) -> None:
+    import torch
+
+    for m in model.modules():
+        if hasattr(m, "causal_conv1d_fn") and hasattr(m, "conv1d") and m.causal_conv1d_fn is None:
+            m.causal_conv1d_fn = fast_causal_conv1d
+        if hasattr(m, "lm_head") and hasattr(m, "embedding"):
+            m.lm_head = torch.nn.Identity()
+
+
 # --- 共通 ---------------------------------------------------------------------
 
 
@@ -92,7 +112,10 @@ def load_model(device: str, dtype: str):
 
     dt = {"fp32": torch.float32, "bf16": torch.bfloat16, "fp16": torch.float16}[dtype]
     t = time.perf_counter()
-    model = SentenceTransformer(MODEL_ID, revision=MODEL_REVISION, device=device, model_kwargs={"dtype": dt})
+    model = SentenceTransformer(
+        MODEL_ID, revision=MODEL_REVISION, trust_remote_code=True, device=device, model_kwargs={"dtype": dt}
+    )
+    patch_model(model)
     return model, time.perf_counter() - t
 
 
@@ -156,7 +179,7 @@ def compare_images() -> list[Image.Image]:
     for i in range(16):
         buf = io.BytesIO()
         synth_image(1000 + i, (1024, 768)).save(buf, "PNG")
-        out.append(load_image(buf.getvalue(), 0))
+        out.append(load_image(buf.getvalue(), 1024))
     return out
 
 
@@ -218,7 +241,7 @@ def cmd_throughput(args: argparse.Namespace) -> None:
     results["model_load_sec"] = round(load_sec, 1)
     for max_side in args.max_sides:
         warm = [load_image(d, max_side) for d in raw[:4]]
-        model.encode(warm, prompt=DOC_INSTRUCTION, batch_size=4, show_progress_bar=False)
+        model.encode_document(warm, batch_size=4, show_progress_bar=False)
         for bs in args.batch_sizes:
             if args.device == "cuda":
                 torch.cuda.reset_peak_memory_stats()
@@ -228,7 +251,7 @@ def cmd_throughput(args: argparse.Namespace) -> None:
                     imgs = [load_image(d, max_side) for d in raw[start : start + 32]]
                     sync(args.device)
                     t = time.perf_counter()
-                    model.encode(imgs, prompt=DOC_INSTRUCTION, batch_size=bs, show_progress_bar=False)
+                    model.encode_document(imgs, batch_size=bs, show_progress_bar=False)
                     sync(args.device)
                     encode_sec += time.perf_counter() - t
             except torch.OutOfMemoryError:
@@ -256,13 +279,13 @@ def cmd_query_latency(args: argparse.Namespace) -> None:
     if args.threads:
         torch.set_num_threads(args.threads)
     model, load_sec = load_model(args.device, args.dtype)
-    model.encode(QUERIES[:2], prompt=QUERY_INSTRUCTION, show_progress_bar=False)  # 初回の準備を除く
+    model.encode_query(QUERIES[:2], show_progress_bar=False)  # 初回の準備を除く
     times = []
     for _ in range(args.repeat):
         for q in QUERIES:
             sync(args.device)
             t = time.perf_counter()
-            model.encode([q], prompt=QUERY_INSTRUCTION, show_progress_bar=False)
+            model.encode_query([q], show_progress_bar=False)
             sync(args.device)
             times.append((time.perf_counter() - t) * 1000)
     times.sort()
@@ -282,9 +305,8 @@ def cmd_query_latency(args: argparse.Namespace) -> None:
 def _embed_set(spec: str) -> tuple[np.ndarray, np.ndarray]:
     device, dtype = spec.split(":")
     model, _ = load_model(device, dtype)
-    texts = model.encode(QUERIES, prompt=QUERY_INSTRUCTION, convert_to_numpy=True, show_progress_bar=False)
-    images = model.encode(compare_images(), prompt=DOC_INSTRUCTION, batch_size=4, convert_to_numpy=True,
-                          show_progress_bar=False)
+    texts = model.encode_query(QUERIES, convert_to_numpy=True, show_progress_bar=False)
+    images = model.encode_document(compare_images(), batch_size=4, convert_to_numpy=True, show_progress_bar=False)
     free(model)
     return texts.astype(np.float32), images.astype(np.float32)
 
@@ -317,7 +339,7 @@ def main() -> None:
     tp.add_argument("--device", default="cuda")
     tp.add_argument("--dtype", default="bf16")
     tp.add_argument("--n", type=int, default=128, help="計測に使う画像の枚数")
-    tp.add_argument("--max-sides", type=lambda s: [int(x) for x in s.split(",")], default=[0, 1024])
+    tp.add_argument("--max-sides", type=lambda s: [int(x) for x in s.split(",")], default=[768, 1024, 1280])
     tp.add_argument("--batch-sizes", type=lambda s: [int(x) for x in s.split(",")], default=[4, 8, 16])
     tp.add_argument("--image-dir", default="/tmp/vsl-bench-images")
     tp.set_defaults(func=cmd_throughput)

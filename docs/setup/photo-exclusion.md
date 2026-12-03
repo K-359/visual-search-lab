@@ -8,12 +8,20 @@
 
 | # | 作業 | 所要時間の目安 |
 |---|---|---|
-| 1 | 全件のEmbeddingを作る | 約10時間（長辺512px、約3.4万枚）[推測] |
+| 1 | 全件のEmbeddingを作る | 約6時間（長辺512px、約3.4万枚）[推測] |
 | 2 | 全件をOCRにかける | 約3.5時間 [推測] |
 | 3 | 候補をブラウザで確認し、チェックを付ける | 候補の数による |
 | 4 | 追加の語で探す | 必要なだけ |
 
-所要時間は、M4 Mac（24GB）で合成画像を処理したときの実測からの推計（[結果ログ](../../experiments/phase0a/README.md#結果ログ)）。実際の写真では変わる可能性がある。
+所要時間は、M4 Mac（24GB）での実測からの推計。以前のモデル（Qwen3-VL-Embedding-2B）で全件を処理したときに約5時間かかり、今のモデル（WeMM-Embedding-2B）は合成画像で約15%遅かった（[比較](../../experiments/phase0a-wemm/README.md)）。
+
+### モデルを変えたとき（2026-12-03）
+
+Embeddingモデルを WeMM-Embedding-2B に変えた（[ADR 0017](../decisions/0017-embedding-model-wemm-2b.md)）。精度の高いモデルで、手順1〜4をやり直す。
+
+- **今の除外リストは消さない。** チェックは本人の判断で、モデルには関係ない。同じ `--list` を渡せば、チェック済みの写真はチェックが付いた状態で表示され、新しく出てきた候補だけを確認すればよい
+- 除外しすぎた写真は、確認画面でチェックを外せば戻せる
+- 出力先は新しいフォルダ（`/Volumes/VSL/runs/wemm-512`）にする。前のモデルの結果と混ざらないよう、別の条件で作った出力先では実行できない
 
 ## 1〜2. EmbeddingとOCRを実行する
 
@@ -24,7 +32,7 @@ cd experiments/phase0a
 ./scan_exclusions.sh
 ```
 
-- **出力先は必ずSSDにする**（既定は `/Volumes/VSL/runs/2b-512`）。確認画面が書類の縮小画像を出力先に保存するため
+- **出力先は必ずSSDにする**（既定は `/Volumes/VSL/runs/wemm-512`）。確認画面が書類の縮小画像を出力先に保存するため
 - 電源につなぎ、**蓋は開けたまま**にする。実行中はスリープしない（ディスプレイは消えてよい）
 
 ### 途中で止める・再開する
@@ -43,12 +51,12 @@ cd experiments/phase0a
 
 - 「個人番号」「パスワード」などの語と、検査用数字が合う12桁の番号・16桁のカード番号を探す
 - 読み取った文字列は保存せず、当たった語と番号の種類だけを記録する
-- 探す語を追加するときは `uv run python ocr_scan.py /Volumes/VSL/runs/2b-512 --extra-keyword 語` を、`ocr.jsonl` を消してから実行する
+- 探す語を追加するときは `uv run python ocr_scan.py /Volumes/VSL/runs/wemm-512 --extra-keyword 語` を、`ocr.jsonl` を消してから実行する
 
 ## 3. 候補を確認する
 
 ```bash
-uv run python review_exclusions.py /Volumes/VSL/runs/2b-512 --list /Volumes/VSL/exclude/exclude.jsonl
+uv run python review_exclusions.py /Volumes/VSL/runs/wemm-512 --list /Volumes/VSL/exclude/exclude.jsonl
 ```
 
 表示されたURLをブラウザで開く。サーバーはこのMacの中だけで動く。チェックはその都度保存され、終了は `Ctrl-C`。
@@ -64,7 +72,7 @@ uv run python review_exclusions.py /Volumes/VSL/runs/2b-512 --list /Volumes/VSL/
 検索語は自分だけが決めればよく、リポジトリにも残らない。
 
 ```bash
-uv run python review_exclusions.py /Volumes/VSL/runs/2b-512 --list /Volumes/VSL/exclude/exclude.jsonl --extra-query 探したい語
+uv run python review_exclusions.py /Volumes/VSL/runs/wemm-512 --list /Volumes/VSL/exclude/exclude.jsonl --extra-query 探したい語
 ```
 
 ## 除外リストの中身

@@ -1,12 +1,15 @@
 [project]
 name = "phase0a"
 version = "0.0.0"
-description = "Phase 0a: Qwen3-VL-Embedding の品質・速度検証用の使い捨てスクリプト"
+description = "Phase 0a: Embeddingモデルの品質・速度検証と、除外候補の洗い出し用の使い捨てスクリプト"
 requires-python = ">=3.12,<3.13"
 dependencies = [
-    "sentence-transformers[image]>=5.4",
-    "transformers>=4.57",
+    "sentence-transformers[image]>=5.7",
+    # WeMM-Embedding のモデルカードの推奨。版によって出力が変わるので app と揃える
+    "transformers==5.2.0",
+    "qwen-vl-utils==0.0.14",
     "torch>=2.8",
+    "torchvision",  # qwen-vl-utils が import する
     "pillow>=11",
     "pillow-heif>=1.0",
     "numpy>=2",

@@ -23,6 +23,8 @@
 - 評価セットの作成、入力解像度・instruction文の比較、ラベリングツールは**MVP稼働後に回す**（2026-11-24。[ADR 0008](decisions/0008-evaluation-with-personal-photos.md)）。MVPは2Bだけで検索し、8B・Rerankerは完成後に検討する
 - [x] 除外の確認ツール（`ocr_scan.py`、`review_exclusions.py`）。合成画像で動作確認済み
 - [x] アップロードしない写真の除外リストを作る（[手順](setup/photo-exclusion.md)。2026-11-24、442枚）
+- [x] EmbeddingモデルをWeMM-Embedding-2Bに変更（2026-12-03。[ADR 0017](decisions/0017-embedding-model-wemm-2b.md)。合成データで日本語の検索とCPUの速度を確認）
+- [ ] 新しいSSDに書き出し直し、WeMM-Embedding-2Bで除外候補の洗い出しをやり直す。今の除外リスト（442枚）は残し、新しい候補を上乗せする（約6時間 [推測]。`/Volumes/VSL/runs/wemm-512`）
 
 ### 0b: EC2での性能検証（数ドル程度）
 
