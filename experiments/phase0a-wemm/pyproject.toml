@@ -1,0 +1,20 @@
+[project]
+name = "phase0a-wemm"
+version = "0.0.0"
+description = "WeMM-Embedding-2B を M4 Mac で試すための使い捨てスクリプト"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    # モデルカードの推奨。新しいバージョンでは前処理が変わる場合があるとされている
+    "transformers==5.2.0",
+    "sentence-transformers>=5.7.0",
+    "qwen-vl-utils==0.0.14",
+    "accelerate>=1.1.0",
+    "torch>=2.8",
+    "torchvision",  # qwen-vl-utils が import する
+    "pillow>=11",
+    "pillow-heif>=1.0",
+    "numpy>=2",
+]
+
+[tool.uv]
+package = false
