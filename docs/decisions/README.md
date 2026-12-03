@@ -13,7 +13,7 @@
 | No. | タイトル | ステータス |
 |---|---|---|
 | [0001](0001-on-demand-gpu-and-cpu-search.md) | GPUはインデックス作成時のみ使い、検索はCPUで行う | Accepted |
-| [0002](0002-embedding-model-2b.md) | EmbeddingモデルにQwen3-VL-Embedding-2Bを採用する | Accepted |
+| [0002](0002-embedding-model-2b.md) | EmbeddingモデルにQwen3-VL-Embedding-2Bを採用する | Superseded by 0017 |
 | [0003](0003-postgresql-for-metadata-and-queue.md) | メタデータとジョブキューにPostgreSQLを使う | Accepted |
 | [0004](0004-tailscale-and-on-demand-start.md) | Tailscaleの閉域網でアクセスし、Lambdaで起動する | Accepted |
 | [0005](0005-frontend-react-spa.md) | フロントエンドはReact + Vite + TypeScriptのSPAにする | Accepted |
@@ -28,6 +28,7 @@
 | [0014](0014-phase1-two-hosts.md) | Phase 1はCPU機と使い捨てGPU機の2台で動かす | Accepted |
 | [0015](0015-container-imds-access.md) | IMDSに届くコンテナを通信制限で絞る | Accepted |
 | [0016](0016-aws-resource-tagging.md) | AWSリソースにタグ project=visual-search-lab を付ける | Accepted |
+| [0017](0017-embedding-model-wemm-2b.md) | EmbeddingモデルをWeMM-Embedding-2Bに変更する | Accepted |
 
 ## テンプレート
 

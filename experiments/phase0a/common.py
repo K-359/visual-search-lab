@@ -23,10 +23,14 @@ from pillow_heif import register_heif_opener
 register_heif_opener()
 
 MODEL_IDS = {
+    "wemm": "tencent/WeMM-Embedding-2B",  # 既定（ADR 0017）
     "2b": "Qwen/Qwen3-VL-Embedding-2B",
     "8b": "Qwen/Qwen3-VL-Embedding-8B",
 }
-# モデルカードの既定 instruction（system prompt として全入力に付く）
+DEFAULT_MODEL = "wemm"
+# モデルのリポジトリの Python コードを実行するので、中身を確認したリビジョンに固定する（app と同じ）
+REVISIONS = {"tencent/WeMM-Embedding-2B": "bbd6cd4bf52cfc6716f752a2df80b2706720bd95"}
+# Qwen3-VL-Embedding のモデルカードの既定 instruction（system prompt として全入力に付く）。WeMM には instruction がない
 DOC_INSTRUCTION = "Represent the user's input."
 # モデルカードの推奨に従い instruction は英語で書く
 QUERY_INSTRUCTION = "Retrieve images that match the user's query."
@@ -49,24 +53,70 @@ def resolve_model_id(name: str) -> str:
     return MODEL_IDS.get(name, name)
 
 
+def is_wemm(model_id: str) -> bool:
+    return "wemm-embedding" in model_id.lower()
+
+
+def doc_instruction(model_id: str, instruction: str | None) -> str | None:
+    """記録用。WeMM は instruction を使わないので None。"""
+    return None if is_wemm(model_id) else (instruction or DOC_INSTRUCTION)
+
+
 def model_revision(model_id: str) -> str | None:
     """ローカルキャッシュ上のスナップショットのコミットハッシュを返す。"""
     try:
         from huggingface_hub import snapshot_download
 
-        return Path(snapshot_download(model_id, local_files_only=True)).name
+        return Path(snapshot_download(model_id, revision=REVISIONS.get(model_id), local_files_only=True)).name
     except Exception:
         return None
+
+
+def fast_causal_conv1d(x, weight, bias=None, activation=None, seq_idx=None):
+    """app/src/vsl/embedding.py と同じ。CPU で transformers の畳み込みが遅い経路になるのを避ける。"""
+    k = weight.shape[1]
+    length = x.shape[-1]
+    xp = torch.nn.functional.pad(x, (k - 1, 0))
+    out = sum(xp[:, :, i : i + length] * weight[:, i, None] for i in range(k))
+    if bias is not None:
+        out = out + bias[:, None]
+    return torch.nn.functional.silu(out) if activation in ("silu", "swish") else out
 
 
 def load_model(model: str, device: str, dtype: str):
     from sentence_transformers import SentenceTransformer
 
-    return SentenceTransformer(
-        resolve_model_id(model),
-        device=device,
-        model_kwargs={"dtype": DTYPES[dtype]},
-    )
+    model_id = resolve_model_id(model)
+    kwargs = {}
+    if is_wemm(model_id):
+        kwargs = {"trust_remote_code": True, "revision": REVISIONS.get(model_id)}
+    m = SentenceTransformer(model_id, device=device, model_kwargs={"dtype": DTYPES[dtype]}, **kwargs)
+    m.vsl_wemm = is_wemm(model_id)
+    if m.vsl_wemm:
+        for mod in m.modules():
+            if hasattr(mod, "causal_conv1d_fn") and hasattr(mod, "conv1d") and mod.causal_conv1d_fn is None:
+                mod.causal_conv1d_fn = fast_causal_conv1d
+            if hasattr(mod, "lm_head") and hasattr(mod, "embedding"):
+                mod.lm_head = torch.nn.Identity()  # Embedding では使わない（約5億パラメータ）
+    return m
+
+
+def encode_query(model, texts: list[str], instruction: str | None = None) -> np.ndarray:
+    """クエリのEmbedding。WeMM は encode_query、Qwen は instruction を prompt に付ける。"""
+    if getattr(model, "vsl_wemm", False):
+        v = model.encode_query(texts, convert_to_numpy=True, show_progress_bar=False)
+    else:
+        v = model.encode(texts, prompt=instruction or QUERY_INSTRUCTION, convert_to_numpy=True, show_progress_bar=False)
+    return v.astype(np.float32)
+
+
+def encode_images(model, images: list, instruction: str | None = None, batch_size: int = 4) -> np.ndarray:
+    if getattr(model, "vsl_wemm", False):
+        v = model.encode_document(images, batch_size=batch_size, convert_to_numpy=True, show_progress_bar=False)
+    else:
+        v = model.encode(images, prompt=instruction or DOC_INSTRUCTION, batch_size=batch_size,
+                         convert_to_numpy=True, show_progress_bar=False)
+    return v.astype(np.float32)
 
 
 def load_image(path: Path, max_side: int) -> tuple[Image.Image, tuple[int, int]]:

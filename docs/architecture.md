@@ -8,14 +8,14 @@
 [iPhone / Mac] ──Tailscale──▶ [CPUノード: k3s server]（使う時だけ起動・アイドル時に自動停止）
       │                         ├─ web            React SPA（静的配信）
       │                         ├─ api            FastAPI
-      │                         ├─ query-embedder Qwen3-VL-Embedding-2B（CPU）
+      │                         ├─ query-embedder WeMM-Embedding-2B（CPU）
       │                         ├─ thumbnailer    サムネイル生成・EXIF抽出
       │                         ├─ Qdrant         (PVC → EBS)
       │                         └─ PostgreSQL     (PVC → EBS)
       │
       └─(起動要求)─▶ [Lambda: EC2 Start]
                                 [GPUノード: k3s agent]（インデックス時だけ作成→処理後に削除・Spot候補）
-                                  └─ indexer      Qwen3-VL-Embedding-2B（GPU）
+                                  └─ indexer      WeMM-Embedding-2B（GPU）
                                 [Amazon S3] 原本 / サムネイル・プレビュー / モデル重み / バックアップ
 [Mac] import-cli ──Tailscale──▶ api（初回一括取り込み。S3へは直接送らない）
 
@@ -82,7 +82,7 @@ CPUノード・GPUノード ──VPCゲートウェイエンドポイント─�
 ### 5.4 検索
 
 1. `web` → `api`: `GET /api/search?q=...`
-2. `api` → `query-embedder`: クエリをEmbedding化（instruction付き）
+2. `api` → `query-embedder`: クエリをEmbedding化
 3. `api` → Qdrant: 上位K件を取得（エイリアス `images` 経由）
 4. `api` → PostgreSQL: メタデータを結合
 5. サムネイルのAPIパス（`/api/images/{id}/thumbnail`）を付けて返す
@@ -113,7 +113,7 @@ CPUノード・GPUノード ──VPCゲートウェイエンドポイント─�
 
 | 項目 | 方針 |
 |---|---|
-| コレクション名 | `images_<model>_<version>`（例: `images_q3vl2b_v1`）。アプリはエイリアス `images` 経由でアクセス |
+| コレクション名 | `images_<model>_<version>`（例: `images_wemm2b_v1_maxside1280`）。アプリはエイリアス `images` 経由でアクセス |
 | 距離 | Cosine |
 | 次元数 | モデルの標準次元をそのまま使う（2Bは2048次元。モデルカードで確認済み）。3万枚規模ではMRLによる次元削減・量子化は不要 |
 | Point ID | 原本SHA-256から導出したUUID |
@@ -124,7 +124,7 @@ CPUノード・GPUノード ──VPCゲートウェイエンドポイント─�
 ## 8. 画像の前処理
 
 - EXIFの回転補正、HEICのデコード（pillow-heif などを想定）
-- Embedding入力の上限は、モデルの前処理の既定値 `max_pixels` = 1,310,720画素（4:3で約1320×990px、視覚トークン約1,280個）。これより大きい画像はモデル側で縮小される（2026-11-24にモデルの `preprocessor_config.json` で確認）。iPhoneの原寸（最大約4,800万画素）をそのまま入力することはできない
+- Embeddingに入力する画像は、長辺を `MAX_SIDE`（既定1280px、4:3で約123万画素・視覚トークン約1,200個）に縮小してから渡す。WeMM-Embedding の前処理（qwen-vl-utils）の既定の上限は約1,680万画素で、指定しないとiPhoneの原寸がほぼそのまま入ってしまうため、上限は必ず指定する（[ADR 0017](decisions/0017-embedding-model-wemm-2b.md)）。値は Phase 0b で決め直す
 - 本番の上限を既定値のままにするか下げるかは、Phase 0aの結果とPhase 0bの処理速度で決める。除外候補の洗い出しには長辺512pxを使った
 - 配信用のサムネイル・プレビューはJPEGまたはWebPで生成し、位置情報を除去
 

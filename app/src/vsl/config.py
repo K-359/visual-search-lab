@@ -28,12 +28,12 @@ class Settings:
     storage_local_root: Path
     s3_bucket: str | None
     query_embedder_url: str
-    embedding_backend: str  # qwen / fake（fake はテスト用。検索結果に意味はない）
+    embedding_backend: str  # wemm / fake（fake はテスト用。検索結果に意味はない）
     model_id: str
     model_revision: str | None
     model_dtype: str
     device: str
-    max_side: int  # 0 ならモデルの前処理の上限（max_pixels）に任せる
+    max_side: int  # 入力する画像の長辺の上限（px）。値を変えたら全件を作り直す
     max_upload_mb: int
     lease_seconds: int
     max_attempts: int
@@ -60,13 +60,14 @@ def get_settings() -> Settings:
         storage_local_root=Path(os.environ.get("STORAGE_LOCAL_ROOT", "./.data/storage")),
         s3_bucket=os.environ.get("S3_BUCKET"),
         query_embedder_url=os.environ.get("QUERY_EMBEDDER_URL", "http://localhost:8001"),
-        embedding_backend=os.environ.get("EMBEDDING_BACKEND", "qwen"),
-        model_id=os.environ.get("MODEL_ID", "Qwen/Qwen3-VL-Embedding-2B"),
+        embedding_backend=os.environ.get("EMBEDDING_BACKEND", "wemm"),
+        model_id=os.environ.get("MODEL_ID", "tencent/WeMM-Embedding-2B"),
         # 取得したモデルの中身が変わらないよう、リビジョンを固定する（security.md）
-        model_revision=os.environ.get("MODEL_REVISION", "9f2f7e710d6d81056aa5c0a4f04764fec6bb7bda") or None,
+        model_revision=os.environ.get("MODEL_REVISION", "bbd6cd4bf52cfc6716f752a2df80b2706720bd95") or None,
         model_dtype=os.environ.get("MODEL_DTYPE", "auto"),
         device=os.environ.get("DEVICE", "auto"),
-        max_side=int(os.environ.get("MAX_SIDE", "0")),
+        # 以前のモデルの既定の上限（約131万画素）に近い値。Phase 0b で速度と品質を見て決め直す
+        max_side=int(os.environ.get("MAX_SIDE", "1280")),
         max_upload_mb=int(os.environ.get("MAX_UPLOAD_MB", "200")),
         lease_seconds=int(os.environ.get("LEASE_SECONDS", "600")),
         max_attempts=int(os.environ.get("MAX_ATTEMPTS", "3")),

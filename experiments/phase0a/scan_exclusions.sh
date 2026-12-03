@@ -6,11 +6,11 @@
 #
 # 例:
 #   ./scan_exclusions.sh
-#   ./scan_exclusions.sh /Volumes/VSL/iphone-export /Volumes/VSL/runs/2b-512
+#   ./scan_exclusions.sh /Volumes/VSL/iphone-export /Volumes/VSL/runs/wemm-512
 set -euo pipefail
 
 SRC=${1:-/Volumes/VSL/iphone-export}
-RUN=${2:-/Volumes/VSL/runs/2b-512}
+RUN=${2:-/Volumes/VSL/runs/wemm-512}
 
 cd "$(dirname "$0")"
 if [ ! -d "$SRC" ]; then

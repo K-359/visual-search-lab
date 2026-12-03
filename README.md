@@ -9,7 +9,7 @@ Kubernetes / GPU推論 / ベクトル検索 / AWS / CI/CD / 運用 を、**自�
 ## コンセプト
 
 - iPhoneで撮りためた約3万枚の写真（旅行・食事・書類など）を「京都で食べた抹茶パフェ」「去年の健康診断の書類」のような言葉で探せるようにする
-- 画像のEmbeddingは [Qwen3-VL-Embedding](https://huggingface.co/Qwen)（2B）で生成し、Qdrantで近傍検索する
+- 画像のEmbeddingは [WeMM-Embedding-2B](https://huggingface.co/tencent/WeMM-Embedding-2B) で生成し、Qdrantで近傍検索する
 - GPUは**インデックス作成時だけ**一時的に起動し、検索はCPUで行う。サーバー全体も使う時だけ起動してコストを抑える
 - インターネットには公開せず、Tailscaleの閉域網からiPhone / Macでアクセスする。画像もTailscale内のAPIを経由して配信する
 
@@ -18,10 +18,10 @@ Kubernetes / GPU推論 / ベクトル検索 / AWS / CI/CD / 運用 を、**自�
 ```
 [iPhone / Mac] ──Tailscale──▶ CPUノード（k3s server・使う時だけ起動）
                                 ├─ web (React SPA) / api (FastAPI)
-                                ├─ query-embedder (Qwen3-VL-Embedding-2B, CPU)
+                                ├─ query-embedder (WeMM-Embedding-2B, CPU)
                                 ├─ Qdrant / PostgreSQL (EBS)
                               GPUノード（k3s agent・インデックス時だけ作成→削除）
-                                └─ indexer (Qwen3-VL-Embedding-2B, GPU)
+                                └─ indexer (WeMM-Embedding-2B, GPU)
                               Amazon S3（原本・サムネイル・モデル重み・バックアップ）
 ```
 

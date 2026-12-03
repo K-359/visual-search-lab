@@ -19,7 +19,11 @@ Phase 1 の構成（[ADR 0014](../decisions/0014-phase1-two-hosts.md)）を、Ma
 mkdir -p deploy/compose/secrets .data/storage && (umask 077; python3 -c "import secrets;print(secrets.token_urlsafe(32))" > deploy/compose/secrets/postgres_password)
 ```
 
-- モデル（Qwen3-VL-Embedding-2B）が Hugging Face のキャッシュにあること（Phase 0a で取得済み）
+- モデル（WeMM-Embedding-2B、約5.4GB）が Hugging Face のキャッシュにあること。なければ次で取得する（リビジョンは `app/src/vsl/config.py` と同じ）
+
+  ```bash
+  uv run --project app --extra ml python -c "from huggingface_hub import snapshot_download as s; s('tencent/WeMM-Embedding-2B', revision='bbd6cd4bf52cfc6716f752a2df80b2706720bd95')"
+  ```
 
 ## 起動
 

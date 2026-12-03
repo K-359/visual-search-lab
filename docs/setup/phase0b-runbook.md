@@ -106,7 +106,7 @@ experiments/phase0b/run_remote.sh $ID env
 ```
 
 ```bash
-experiments/phase0b/run_remote.sh $ID throughput --device cuda --max-sides 0,1024 --batch-sizes 4,8,16
+experiments/phase0b/run_remote.sh $ID throughput --device cuda --max-sides 768,1024,1280 --batch-sizes 4,8,16
 ```
 
 ```bash

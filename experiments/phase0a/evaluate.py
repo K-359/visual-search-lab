@@ -25,7 +25,7 @@ def main() -> None:
     ap.add_argument("eval_file", type=Path)
     ap.add_argument("--device", default="auto")
     ap.add_argument("--dtype", default=None)
-    ap.add_argument("--instruction", default=common.QUERY_INSTRUCTION)
+    ap.add_argument("--instruction", default=None, help="Qwen のみ。省略時はモデルカードの既定")
     ap.add_argument("--ks", default="1,5,10")
     args = ap.parse_args()
 
@@ -41,7 +41,7 @@ def main() -> None:
     device = common.pick_device(args.device)
     dtype = args.dtype or ("fp32" if device == "cpu" else meta["dtype"])
     model = common.load_model(meta["model_id"], device, dtype)
-    q_emb = model.encode([it["query"] for it in items], prompt=args.instruction, convert_to_numpy=True)
+    q_emb = common.encode_query(model, [it["query"] for it in items], args.instruction)
     scores = q_emb.astype(np.float32) @ embeddings.T
     ranking = np.argsort(-scores, axis=1)
 
