@@ -6,6 +6,9 @@ FROM python:3.12-slim@sha256:5b5fe805d367f8f5a359ded6ab2652b7f9a206453ee6ee789c0
 COPY --from=ghcr.io/astral-sh/uv:0.13.9@sha256:d3b601f0c7b118bc1753febf7c41cc80981df678445e0254284eecf84db79a7d /uv /bin/uv
 # UV_NO_CACHE: uv のキャッシュをイメージに残さない（ml では PyTorch の分だけ数GB大きくなる）
 ENV UV_COMPILE_BYTECODE=1 UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never UV_NO_CACHE=1 PYTHONUNBUFFERED=1
+# ベースイメージの公開より後に出た Debian のセキュリティ更新を当てる（ECR のスキャンで openssl などが見つかったため）。
+# ビルドのたびに中身が変わりうるが、デプロイはダイジェストで固定するので、動くものは変わらない
+RUN apt-get update && apt-get upgrade -y --no-install-recommends && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 RUN useradd --uid 10001 --create-home vsl
 COPY pyproject.toml uv.lock ./
