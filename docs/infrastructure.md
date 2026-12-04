@@ -77,6 +77,7 @@ Kubernetesのノード参加・離脱、taint / toleration、nodeSelector、NVID
 - 日常の操作は管理用IAMユーザー（パスキーMFA）で行い、CLIは `aws login` で長期のアクセスキーを作らない
 - AWS Organizations・IAM Identity Centerは当面使わない
 - GPUのvCPUクォータ（オンデマンド・Spotとも8 vCPU）を東京リージョンで申請する
+- 2026-12-04、大阪（ap-northeast-3）でも同じ値を申請した。東京のGPUに空きがない状態が続いているため、Phase 0b の計測用の保険。大阪で使えるGPUは g4dn.xlarge（T4）と g6e.xlarge（L40S）だけで、g6・g5 はない。写真のS3は東京にあり、VPCのゲートウェイエンドポイント経由に限定するので（[ADR 0011](decisions/0011-private-image-delivery.md)）、本番のインデックス作成にはそのままでは使えない
 
 ## 8. シークレット
 
