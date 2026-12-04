@@ -63,6 +63,8 @@ services:
     command: ["python", "-m", "vsl.query_embedder", "--host", "0.0.0.0", "--port", "8001"]
     environment:
       HF_HOME: /models
+      # CPU機（m7i.xlarge）では bf16 の方が速く、メモリも約4分の1（experiments/phase0b/README.md）
+      MODEL_DTYPE: ${QUERY_EMBEDDER_DTYPE:-bf16}
     volumes: [models:/models:ro]
     restart: unless-stopped
 
