@@ -1,0 +1,9 @@
+{
+  "a": "cuda:fp16",
+  "b": "cpu:fp32",
+  "text_cos_min": 1.0,
+  "text_cos_mean": 1.0,
+  "image_cos_min": 0.99993,
+  "image_cos_mean": 0.99996
+}
+
