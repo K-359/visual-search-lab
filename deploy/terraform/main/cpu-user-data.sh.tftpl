@@ -1,0 +1,79 @@
+#!/bin/bash
+# CPU機の初回起動時の準備（cpu.tf のユーザーデータ）。シークレットはここに書かない。
+# 何度実行しても同じ結果になるように書いてある。やり直すときは SSM で次を実行する:
+#   sudo bash /var/lib/cloud/instance/user-data.txt
+set -euo pipefail
+exec > >(tee -a /var/log/vsl-bootstrap.log) 2>&1
+echo "=== vsl bootstrap $(date -Is) ==="
+
+REGION="${region}"
+DATA_DEV="/dev/disk/by-id/nvme-Amazon_Elastic_Block_Store_${replace(data_volume_id, "-", "")}"
+COMPOSE_VERSION="v5.8.1"
+COMPOSE_SHA256="cf2713394ca63900da5d00e0be12045634cea93a504e1ab2f2ae24eed7f2d359"
+
+# --- 1. データ用 EBS を /data に置く ------------------------------------------
+# EBS はインスタンスの作成後に付くので、現れるまで待つ
+for _ in $(seq 1 60); do
+  [ -e "$DATA_DEV" ] && break
+  sleep 5
+done
+[ -e "$DATA_DEV" ] || { echo "データ用EBSが見つからない: $DATA_DEV"; exit 1; }
+
+# 空のときだけフォーマットする（作り直したインスタンスに付け替えたときは、そのまま使う）
+if ! blkid "$DATA_DEV" >/dev/null; then
+  mkfs.xfs -L vsl-data "$DATA_DEV"
+fi
+uuid="$(blkid -s UUID -o value "$DATA_DEV")"
+mkdir -p /data
+grep -q "UUID=$uuid" /etc/fstab || echo "UUID=$uuid /data xfs defaults,nofail 0 2" >> /etc/fstab
+systemctl daemon-reload
+mountpoint -q /data || mount /data
+
+# --- 2. Docker と Compose ------------------------------------------------------
+dnf install -y docker
+mkdir -p /etc/docker /data/docker
+cat > /etc/docker/daemon.json <<'JSON'
+{
+  "data-root": "/data/docker",
+  "log-driver": "local"
+}
+JSON
+
+# Compose は Amazon Linux のリポジトリにないので、GitHub のリリースをハッシュで確かめて入れる
+plugin=/usr/local/lib/docker/cli-plugins/docker-compose
+if ! echo "$COMPOSE_SHA256  $plugin" | sha256sum -c - >/dev/null 2>&1; then
+  mkdir -p "$(dirname "$plugin")"
+  curl -fsSL -o "$plugin.tmp" \
+    "https://github.com/docker/compose/releases/download/$COMPOSE_VERSION/docker-compose-linux-x86_64"
+  echo "$COMPOSE_SHA256  $plugin.tmp" | sha256sum -c -
+  chmod 0755 "$plugin.tmp"
+  mv "$plugin.tmp" "$plugin"
+fi
+systemctl enable --now docker
+docker compose version
+
+# --- 3. Tailscale --------------------------------------------------------------
+if [ ! -f /etc/yum.repos.d/tailscale.repo ]; then
+  curl -fsSL -o /etc/yum.repos.d/tailscale.repo \
+    https://pkgs.tailscale.com/stable/amazon-linux/2023/tailscale.repo
+fi
+dnf install -y tailscale
+systemctl enable --now tailscaled
+
+# 認証キーは SSM パラメータストアから読む。参加済みなら何もしない
+if tailscale status >/dev/null 2>&1; then
+  echo "Tailscale には参加済み"
+else
+  keyfile="$(mktemp /run/vsl-ts-key.XXXXXX)"
+  trap 'rm -f "$keyfile"' EXIT
+  if aws ssm get-parameter --region "$REGION" --name /vsl/cpu/tailscale-authkey \
+      --with-decryption --query Parameter.Value --output text | tr -d '\r\n' > "$keyfile"; then
+    tailscale up --auth-key="file:$keyfile" --hostname=vsl-cpu
+    echo "Tailscale に参加した"
+  else
+    echo "認証キーを読めなかった。/vsl/cpu/tailscale-authkey を置いてから、このスクリプトを実行し直す"
+  fi
+  rm -f "$keyfile"
+fi
+
+echo "=== vsl bootstrap done $(date -Is) ==="
