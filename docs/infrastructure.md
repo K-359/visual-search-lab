@@ -15,7 +15,7 @@
 
 | ノード | ライフサイクル | 役割 | インスタンス候補 |
 |---|---|---|---|
-| CPUノード | 必要時に起動 / アイドル時に停止（EBSは保持） | k3s server、web、api、query-embedder、thumbnailer、Qdrant、PostgreSQL | Phase 0bで選定。2BのCPU推論にメモリ8〜16GB程度が必要と想定 [推測]。Graviton系 / Intel系を比較 |
+| CPUノード | 必要時に起動 / アイドル時に停止（EBSは保持） | k3s server、web、api、query-embedder、thumbnailer、Qdrant、PostgreSQL | **m7i.xlarge**（Intel、4 vCPU・16GB、$0.2604/時）。2026-12-04 に Phase 0b の実測で決定。query-embedder は bf16 で動かす（p95 271ms、メモリ約3.8GB）。m7g.xlarge（Graviton）もほぼ同じ速さで2割安いが、GPU機と同じ x86_64 にしてコンテナイメージを1種類にするため見送った（[結果](../experiments/phase0b/README.md)） |
 | GPUノード | インデックス作成時に作成 → 処理後に**削除**（使い捨て） | k3s agent、indexer | g6.xlarge（NVIDIA L4, 24GB）第一候補、g5.xlarge（A10G）予備。Spot候補 |
 
 GPUノードを使い捨てにすることで、GPUノードのEBS費用がかからず、Spotとも相性が良い。
@@ -62,7 +62,7 @@ Kubernetesのノード参加・離脱、taint / toleration、nodeSelector、NVID
 |---|---|---|
 | S3 | 原本約100GB＋サムネイル。バージョニングの増分は小さい想定 [推測] | 約$2.5 |
 | CPUノードのEBS | 約50GB gp3 | 約$4〜5 |
-| CPUノードの稼働 | 月30時間程度 [推測] | 数ドル |
+| CPUノードの稼働 | m7i.xlarge を月30時間程度 [推測] | 約$8 |
 | パブリックIPv4 | 稼働中のみ | 1ドル未満 |
 | GPUノード | 平常時の追加分のみ | 数ドル以内 |
 | **合計** | | **約$10〜15（約1,500〜2,300円）** |
@@ -119,7 +119,6 @@ Kubernetesのノード参加・離脱、taint / toleration、nodeSelector、NVID
 
 ## 10. 未決定事項
 
-- CPUノードのインスタンスタイプ・アーキテクチャ（Phase 0bの実測で決定）
 - バックアップ・リストアの方式と頻度
 - 監視（ログ・メトリクス）の構成
 - 自動停止の判定方法
