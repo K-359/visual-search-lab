@@ -117,6 +117,7 @@ k3sには、EKSのIRSAやPod Identityのような、PodごとにIAMロールを�
 - Phase 2では、同じ考え方をk3sのNetworkPolicy（egress）で書く。k3sには既定でNetworkPolicyのコントローラーが入っている [要確認]
 - `api` と `thumbnailer` は同じロールを共有する。どちらかが侵害されれば、もう一方の権限も使える
 - 遮断できているかを、各コンテナから `curl` でIMDSに接続して確かめる（投入前チェックリスト）
+- 実装は `deploy/aws/host/imds-guard.sh`。`vsl-imds-guard.service` で Docker より先にルールを入れ、コンテナが起動する前から遮断する。Compose のネットワークでは、自動で割り当てる IP の範囲（`172.30.0.128/25`）を、api・thumbnailer の固定 IP（`172.30.0.10`・`.11`）と分けている（`deploy/compose/compose.aws.yaml`）
 
 ## 6. S3のアクセス制限
 
