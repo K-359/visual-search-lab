@@ -9,6 +9,8 @@
 
 EC2 インスタンスはまだ含めていない（Phase 1 のデプロイで追加する）。
 
+2026-12-04 に `bootstrap`（7個）と `main`（35個）を apply した。apply 後の `terraform plan` は差分なし。
+
 ## main で作るもの
 
 | 種類 | 内容 |
@@ -65,7 +67,8 @@ terraform apply
 
 写真用バケットのポリシーを間違えるとアクセスできなくなる。写真を入れる前に、テスト用のオブジェクトで次を確かめる（security.md 6章）。
 
-- Mac から写真用バケットにオブジェクトを置けない（`AccessDenied`）
+- Mac から写真用バケットにオブジェクトを置けない（`AccessDenied`）。2026-12-04 に確認済み（「explicit deny in a resource-based policy」）
+- Mac から読めない。存在しないキーを読むと `AccessDenied` ではなく `NoSuchKey` が返った（2026-12-04）。存在するオブジェクトで `AccessDenied` になるかは、CPU機から置いた後に確かめる
 - VPC 内の CPU機から、置く・読む・削除マーカーを置くことができる
 - CPU機から古いバージョンを消せない
 - GPU機から `originals/` を読めるが、書けない
