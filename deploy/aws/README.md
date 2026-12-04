@@ -76,6 +76,16 @@ deploy/aws/deploy.sh <リビジョン>
 | query-embedder | モデル用バケットから置いた重みを、オフラインで読み込んで起動した |
 | Mac から | `https://vsl-cpu.<tailnet名>.ts.net` で Web 画面（200）、`/api/healthz`、`/api/search` が応答。検索は2回目以降 約0.3秒（クエリのベクトル化 約230ms）。写真はまだ0枚 |
 
+続けて確かめたこと:
+
+| 確認 | 結果 |
+|---|---|
+| ホストの再起動 | `vsl-imds-guard`・Docker・Tailscale が起動し、コンテナ6個が自動で起動した。遮断のルールも同じで、api・thumbnailer だけが IMDS に届いた。`tailscale serve` の設定も残った |
+| S3 への保存 | 合成画像（1600×1200 の JPEG、写真ではない）を Mac から `/api/images` に送った。原本が S3 に置かれ、数秒で thumbnailer がサムネイル（400×300）とプレビューを S3 に置いた。API 経由で取り出した原本の SHA-256 は送ったものと一致した |
+| 完全削除 | `DELETE /api/images/{id}` で、PostgreSQL の行が消え、S3 の3つのキーに削除マーカーが置かれた（古いバージョンは30日で消える） |
+
+インデックス作成（indexer）は GPU機で行うので、まだ確かめていない。
+
 ## 起動後に確かめること
 
 security.md の投入前チェックリストの項目。
