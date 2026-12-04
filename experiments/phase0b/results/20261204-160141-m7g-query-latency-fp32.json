@@ -1,0 +1,12 @@
+{
+  "device": "cpu",
+  "dtype": "fp32",
+  "threads": 4,
+  "model_load_sec": 12.7,
+  "queries": 90,
+  "p50_ms": 519,
+  "p95_ms": 539,
+  "max_ms": 570,
+  "peak_rss_gb": 14.52
+}
+
