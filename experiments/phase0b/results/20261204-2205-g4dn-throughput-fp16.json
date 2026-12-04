@@ -1,0 +1,82 @@
+{
+  "instance": "g4dn.xlarge",
+  "gpu": "Tesla T4",
+  "device": "cuda",
+  "dtype": "fp16",
+  "images": 128,
+  "note": "SSM の出力が返らなかったため、bench.py が stderr に出した各設定の結果を写したもの。decode（画像の読み込み）の値は stdout にしか出ないので含まない。hours_for_30k_overlapped から逆算すると、並列の読み込みは約1.9枚/秒",
+  "configs": [
+    {
+      "max_side": 768,
+      "batch_size": 4,
+      "encode_img_per_s": 4.79,
+      "peak_vram_gb": 4.47,
+      "hours_for_30k_overlapped": 4.32,
+      "hours_for_30k_serial": 12.29
+    },
+    {
+      "max_side": 768,
+      "batch_size": 8,
+      "encode_img_per_s": 4.85,
+      "peak_vram_gb": 4.82,
+      "hours_for_30k_overlapped": 4.32,
+      "hours_for_30k_serial": 12.27
+    },
+    {
+      "max_side": 768,
+      "batch_size": 16,
+      "encode_img_per_s": 4.73,
+      "peak_vram_gb": 5.52,
+      "hours_for_30k_overlapped": 4.32,
+      "hours_for_30k_serial": 12.31
+    },
+    {
+      "max_side": 1024,
+      "batch_size": 4,
+      "encode_img_per_s": 2.53,
+      "peak_vram_gb": 4.75,
+      "hours_for_30k_overlapped": 4.39,
+      "hours_for_30k_serial": 14.11
+    },
+    {
+      "max_side": 1024,
+      "batch_size": 8,
+      "encode_img_per_s": 2.51,
+      "peak_vram_gb": 5.36,
+      "hours_for_30k_overlapped": 4.39,
+      "hours_for_30k_serial": 14.15
+    },
+    {
+      "max_side": 1024,
+      "batch_size": 16,
+      "encode_img_per_s": 2.43,
+      "peak_vram_gb": 6.6,
+      "hours_for_30k_overlapped": 4.39,
+      "hours_for_30k_serial": 14.25
+    },
+    {
+      "max_side": 1280,
+      "batch_size": 4,
+      "encode_img_per_s": 1.5,
+      "peak_vram_gb": 5.09,
+      "hours_for_30k_overlapped": 5.55,
+      "hours_for_30k_serial": 16.52
+    },
+    {
+      "max_side": 1280,
+      "batch_size": 8,
+      "encode_img_per_s": 1.5,
+      "peak_vram_gb": 6.06,
+      "hours_for_30k_overlapped": 5.57,
+      "hours_for_30k_serial": 16.54
+    },
+    {
+      "max_side": 1280,
+      "batch_size": 16,
+      "encode_img_per_s": 1.45,
+      "peak_vram_gb": 8.0,
+      "hours_for_30k_overlapped": 5.74,
+      "hours_for_30k_serial": 16.71
+    }
+  ]
+}

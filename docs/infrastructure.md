@@ -16,7 +16,7 @@
 | ノード | ライフサイクル | 役割 | インスタンス候補 |
 |---|---|---|---|
 | CPUノード | 必要時に起動 / アイドル時に停止（EBSは保持） | k3s server、web、api、query-embedder、thumbnailer、Qdrant、PostgreSQL | **m7i.xlarge**（Intel、4 vCPU・16GB、$0.2604/時）。2026-12-04 に Phase 0b の実測で決定。query-embedder は bf16 で動かす（p95 271ms、メモリ約3.8GB）。m7g.xlarge（Graviton）もほぼ同じ速さで2割安いが、GPU機と同じ x86_64 にしてコンテナイメージを1種類にするため見送った（[結果](../experiments/phase0b/README.md)） |
-| GPUノード | インデックス作成時に作成 → 処理後に**削除**（使い捨て） | k3s agent、indexer | g6.xlarge（NVIDIA L4, 24GB）第一候補、g5.xlarge（A10G）予備。Spot候補 |
+| GPUノード | インデックス作成時に作成 → 処理後に**削除**（使い捨て） | k3s agent、indexer | g6.xlarge（NVIDIA L4, 24GB）第一候補、g5.xlarge（A10G）予備。Spot候補。2026-12-04 時点で東京の g6・g5 は空きがなく、g4dn.xlarge（T4、$0.71/時、fp16）で計測した（3万枚で約4.4時間。[結果](../experiments/phase0b/README.md)） |
 
 GPUノードを使い捨てにすることで、GPUノードのEBS費用がかからず、Spotとも相性が良い。
 Kubernetesのノード参加・離脱、taint / toleration、nodeSelector、NVIDIA device plugin を学ぶ題材にもなる。
