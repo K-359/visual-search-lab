@@ -36,7 +36,7 @@ Kubernetesのノード参加・離脱、taint / toleration、nodeSelector、NVID
 
 ## 4. ネットワーク・アクセス制御
 
-- VPCはパブリックサブネットのみ。**NAT Gatewayは使わない**（固定費が大きいため）
+- このプロジェクト専用のVPCを作る（デフォルトVPCは nebou-ogori と共有しているため使わない）。パブリックサブネットのみで、**NAT Gatewayは使わない**（固定費が大きいため）。Terraform のコードと手順は [setup/terraform.md](setup/terraform.md)
 - S3へはVPCのゲートウェイエンドポイント経由でアクセスする（追加料金なし）。写真用バケットのオブジェクト操作はこの経路だけを許可する（[ADR 0011](decisions/0011-private-image-delivery.md)）
 - IMDSv2を必須にする
 - セキュリティグループのインバウンドは原則すべて閉じる。アクセスはTailscale経由
