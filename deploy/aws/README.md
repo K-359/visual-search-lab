@@ -65,6 +65,17 @@ aws ec2 start-instances --profile vsl --instance-ids "$(terraform -chdir=deploy/
 deploy/aws/deploy.sh <リビジョン>
 ```
 
+## 2026-12-05 の初回デプロイの結果
+
+リビジョン 111ae056d7a0。`deploy.sh` は約10分（ml のイメージ 3.4GB とモデル 5.1GB の取得を含む）。
+
+| 確認 | 結果 |
+|---|---|
+| コンテナ | 6個とも起動（indexer は GPU機用なので起動しない）。`/data` の使用量は 13GB |
+| IMDS | 各コンテナのネットワーク（`nsenter`）からトークンを要求した。api（`.10`）・thumbnailer（`.11`）だけ 200 で、web・query-embedder・PostgreSQL・Qdrant は遮断。`systemctl restart docker` の後も同じ |
+| query-embedder | モデル用バケットから置いた重みを、オフラインで読み込んで起動した |
+| Mac から | `https://vsl-cpu.<tailnet名>.ts.net` で Web 画面（200）、`/api/healthz`、`/api/search` が応答。検索は2回目以降 約0.3秒（クエリのベクトル化 約230ms）。写真はまだ0枚 |
+
 ## 起動後に確かめること
 
 security.md の投入前チェックリストの項目。
