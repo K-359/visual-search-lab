@@ -1,0 +1,2 @@
+# cp backend.hcl.example backend.hcl して、<アカウントID> を書き換える（backend.hcl は git の管理外）
+bucket = "vsl-tfstate-<アカウントID>"
