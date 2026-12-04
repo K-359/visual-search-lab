@@ -1,0 +1,66 @@
+# CPU機へのデプロイ（Phase 1）
+
+CPU機（Terraform の `cpu.tf`）で、web・api・thumbnailer・query-embedder・PostgreSQL・Qdrant を Compose で動かす（[ADR 0014](../../docs/decisions/0014-phase1-two-hosts.md)）。
+
+```
+Mac                                  AWS                                CPU機
+release.sh ── イメージ(amd64) ──────▶ ECR（vsl/app・ml・web）──pull──▶ docker compose up
+           └─ 配布物 deploy/<rev>.tgz ▶ モデル用バケット ─────────────▶ /opt/vsl/releases/<rev>
+upload-model.sh ── モデルの重み ─────▶ モデル用バケット hf/ ─────────▶ /data/models
+deploy.sh ── SSM Run Command ─────────────────────────────────────────▶ host/install.sh
+```
+
+| ファイル | どこで動くか | 内容 |
+|---|---|---|
+| `upload-model.sh` | Mac | Hugging Face のキャッシュにあるモデル（約5GB）をモデル用バケットに置く。初回とモデルを変えたときだけ |
+| `release.sh` | Mac | イメージを amd64 でビルドして ECR に push し、Compose の設定とホスト用のスクリプトをまとめてモデル用バケットに置く。タグは Git のリビジョン（12桁）で、上書きできない |
+| `deploy.sh <rev>` | Mac | SSM で CPU機に配布物を展開し、`host/install.sh` を実行する |
+| `host/install.sh` | CPU機 | IMDS の遮断、シークレットの書き出し、モデルの配置、`docker compose up`、`tailscale serve` |
+| `host/imds-guard.sh` | CPU機 | api・thumbnailer 以外のコンテナから IMDS への通信を遮断する iptables のルール（[ADR 0015](../../docs/decisions/0015-container-imds-access.md)）。`vsl-imds-guard.service` で Docker より先に入れる |
+| `../compose/compose.aws.yaml` | CPU機 | `compose.yaml` への上書き。ECR のイメージをダイジェストで指定し、保存先を S3 にし、api・thumbnailer の IP を固定する |
+
+## 初回だけ行うこと
+
+すべて【AWSの変更】を含む。
+
+1. ECR と、CPU機・GPU機がイメージを取得する権限を作る（`deploy/terraform/main` で `terraform apply`）
+2. PostgreSQL のパスワードを SSM パラメータストアに置く。ランダムに作り、画面には出さない
+
+   ```bash
+   aws ssm put-parameter --profile vsl --name /vsl/cpu/postgres-password --type SecureString --value "$(openssl rand -base64 33 | tr -d '/+=\n')"
+   ```
+
+3. Tailscale の管理画面の **DNS** で、MagicDNS と **HTTPS Certificates** を有効にする。Web 画面を `https://vsl-cpu.<tailnet名>.ts.net` で開くため（`tailscale serve`）
+   - 証明書を発行すると、このホスト名は公開の Certificate Transparency ログに載る。tailnet 名がランダムな文字列なら、個人を特定する情報は含まれない
+   - Mac の Tailscale の設定で「Use Tailscale DNS settings」をオンにする（オフだとホスト名を引けない）
+4. モデルを置く
+
+   ```bash
+   deploy/aws/upload-model.sh
+   ```
+
+## デプロイ
+
+Docker Desktop を起動しておく。amd64 のイメージを Mac（arm64）でビルドするので時間がかかる。ml のイメージは CUDA 入りの PyTorch を含み、数GBある（GPU機と同じイメージを使う）。
+
+```bash
+deploy/aws/release.sh
+```
+
+CPU機を起動してから、`release.sh` の最後に表示されたリビジョンを指定する。
+
+```bash
+aws ec2 start-instances --profile vsl --instance-ids "$(terraform -chdir=deploy/terraform/main output -raw cpu_instance_id)"
+```
+
+```bash
+deploy/aws/deploy.sh <リビジョン>
+```
+
+## 起動後に確かめること
+
+security.md の投入前チェックリストの項目。
+
+- api・thumbnailer からは IMDS に届き、web・query-embedder・PostgreSQL・Qdrant からは届かない
+- Docker を再起動しても、ホストを再起動しても、遮断が残る
+- iPhone と Mac から `https://vsl-cpu.<tailnet名>.ts.net` を開ける

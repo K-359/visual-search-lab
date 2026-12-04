@@ -1,0 +1,56 @@
+#!/bin/bash
+# Mac で実行: イメージを amd64 でビルドして ECR に push し、配布物（Compose の設定とホスト用のスクリプト）を
+# モデル用バケットの deploy/<リビジョン>.tgz に置く。CPU機への反映は deploy.sh で行う。
+# コミット済みの状態からだけ作る（イメージのタグに Git のリビジョンを使い、上書きできない設定にしているため）。
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+export AWS_PROFILE="${AWS_PROFILE:-vsl}" AWS_REGION=ap-northeast-1
+
+[ -z "$(git status --porcelain)" ] || { echo "コミットしていない変更がある"; exit 1; }
+REV="$(git rev-parse --short=12 HEAD)"
+tf() { terraform -chdir=deploy/terraform/main output -raw "$1"; }
+REG="$(tf ecr_registry)"
+MODELS_BUCKET="$(tf models_bucket)"
+PHOTOS_BUCKET="$(tf photos_bucket)"
+
+aws ecr get-login-password | docker login --username AWS --password-stdin "$REG"
+work="$(mktemp -d)"
+trap 'rm -rf "$work"' EXIT
+
+# 1つのイメージを作って push し、ダイジェスト付きの名前を出力する。同じリビジョンが push 済みなら作らない
+image() {
+  local name=$1 ctx=$2
+  shift 2
+  local digest
+  digest="$(aws ecr describe-images --repository-name "vsl/$name" --image-ids "imageTag=$REV" \
+    --query 'imageDetails[0].imageDigest' --output text 2>/dev/null || true)"
+  if [[ "$digest" != sha256:* ]]; then
+    echo "=== build vsl/$name:$REV" >&2
+    docker buildx build --platform linux/amd64 --provenance=false --sbom=false "$@" \
+      -t "$REG/vsl/$name:$REV" --push --metadata-file "$work/$name.json" "$ctx" >&2
+    digest="$(jq -r '."containerimage.digest"' "$work/$name.json")"
+  fi
+  echo "$REG/vsl/$name@$digest"
+}
+
+APP_IMAGE="$(image app app --target app)"
+ML_IMAGE="$(image ml app --target ml)"
+WEB_IMAGE="$(image web web)"
+
+mkdir -p "$work/bundle/host"
+cp deploy/compose/compose.yaml deploy/compose/compose.aws.yaml "$work/bundle/"
+cp deploy/aws/host/* "$work/bundle/host/"
+cat > "$work/bundle/release.env" <<ENV
+RELEASE=$REV
+ECR_REGISTRY=$REG
+MODELS_BUCKET=$MODELS_BUCKET
+S3_BUCKET=$PHOTOS_BUCKET
+APP_IMAGE=$APP_IMAGE
+ML_IMAGE=$ML_IMAGE
+WEB_IMAGE=$WEB_IMAGE
+ENV
+tar -C "$work/bundle" -czf "$work/bundle.tgz" .
+aws s3 cp --only-show-errors "$work/bundle.tgz" "s3://$MODELS_BUCKET/deploy/$REV.tgz"
+
+cat "$work/bundle/release.env"
+echo "次: deploy/aws/deploy.sh $REV"

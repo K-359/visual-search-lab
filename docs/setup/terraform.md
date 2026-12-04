@@ -5,7 +5,7 @@
 | ディレクトリ | 作るもの | state の置き場所 |
 |---|---|---|
 | `bootstrap/` | Terraform の state を置くバケット（`vsl-tfstate-<アカウントID>`） | ローカル（git の管理外） |
-| `main/` | VPC、S3（写真用・モデル用）、IAM ロール（CPU機・GPU機）、セキュリティグループ、CPU機 | `bootstrap/` で作ったバケット |
+| `main/` | VPC、S3（写真用・モデル用）、ECR、IAM ロール（CPU機・GPU機）、セキュリティグループ、CPU機 | `bootstrap/` で作ったバケット |
 
 GPU機は使い捨てなので Terraform には含めない（取り込みのときに作って消す）。
 
@@ -21,7 +21,8 @@ CPU機の起動時の準備は約1分で終わった（Docker 25.0.18、Compose 
 | S3 ゲートウェイエンドポイント | 追加料金なし。写真用バケットのオブジェクト操作はこの経路だけを許可する |
 | セキュリティグループ `vsl-node` | インバウンドなし、アウトバウンドはすべて許可。VPC の default セキュリティグループは規則を外して使わない |
 | 写真用バケット `vsl-photos-<アカウントID>` | パブリックアクセスを完全にブロック、TLS 必須、SSE-S3、バージョニング。古いバージョンは30日で削除。オブジェクトの読み書き・削除は VPC エンドポイント経由だけ（[ADR 0011](../decisions/0011-private-image-delivery.md)）。`prevent_destroy` で誤って消さないようにする |
-| モデル用バケット `vsl-models-<アカウントID>` | パブリックアクセスを完全にブロック、TLS 必須。写真を含まないので VPC 限定にはせず、Mac から置ける |
+| モデル用バケット `vsl-models-<アカウントID>` | パブリックアクセスを完全にブロック、TLS 必須。写真を含まないので VPC 限定にはせず、Mac から置ける。モデルの重み（`hf/`）と、デプロイの配布物（`deploy/`）を置く（[deploy/aws/README.md](../../deploy/aws/README.md)） |
+| ECR `vsl/app`・`vsl/ml`・`vsl/web`（`ecr.tf`） | タグは上書き不可、push 時にスキャン、直近5個だけ残す。CPU機・GPU機のロールは pull だけ（GPU機は `vsl/ml` だけ）。push は Mac から管理者で行う |
 | IAM ロール `vsl-cpu` | SSM で接続できる。写真の読み書きと削除マーカーの作成まで（古いバージョンの削除・バケットの設定変更は明示的に拒否）。モデルの読み取り。SSM パラメータは `/vsl/cpu/*` だけ |
 | IAM ロール `vsl-gpu` | SSM で接続できる。原本（`originals/`）とモデルの読み取りだけ。SSM パラメータは `/vsl/gpu/*` だけ |
 

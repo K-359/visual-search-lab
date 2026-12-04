@@ -8,6 +8,25 @@ locals {
   ssm_parameter_arn = "arn:aws:ssm:${data.aws_region.current.region}:${local.account_id}:parameter"
 }
 
+# ECR からイメージを pull する権限。push はさせない（イメージを差し替えられないようにする）
+data "aws_iam_policy_document" "ecr_pull" {
+  for_each = { cpu = ["app", "ml", "web"], gpu = ["ml"] }
+  statement {
+    sid       = "EcrAuth"
+    actions   = ["ecr:GetAuthorizationToken"]
+    resources = ["*"]
+  }
+  statement {
+    sid = "EcrPull"
+    actions = [
+      "ecr:BatchGetImage",
+      "ecr:GetDownloadUrlForLayer",
+      "ecr:BatchCheckLayerAvailability",
+    ]
+    resources = [for r in each.value : aws_ecr_repository.this[r].arn]
+  }
+}
+
 data "aws_iam_policy_document" "ec2_assume" {
   statement {
     actions = ["sts:AssumeRole"]
@@ -82,7 +101,7 @@ data "aws_iam_policy_document" "cpu" {
     resources = [aws_s3_bucket.photos.arn, "${aws_s3_bucket.photos.arn}/*"]
   }
   statement {
-    # query-embedder のモデルの重みを、デプロイ時にホストのボリュームへ置く
+    # query-embedder のモデルの重みと、デプロイの配布物（deploy/）を、デプロイ時にホストへ置く
     sid       = "ModelsRead"
     actions   = ["s3:GetObject", "s3:ListBucket"]
     resources = [aws_s3_bucket.models.arn, "${aws_s3_bucket.models.arn}/*"]
@@ -107,6 +126,12 @@ resource "aws_iam_role_policy" "cpu_deny_other_parameters" {
   name   = "deny-other-parameters"
   role   = aws_iam_role.cpu.id
   policy = data.aws_iam_policy_document.deny_other_parameters["cpu"].json
+}
+
+resource "aws_iam_role_policy" "cpu_ecr_pull" {
+  name   = "ecr-pull"
+  role   = aws_iam_role.cpu.id
+  policy = data.aws_iam_policy_document.ecr_pull["cpu"].json
 }
 
 resource "aws_iam_instance_profile" "cpu" {
@@ -168,6 +193,12 @@ resource "aws_iam_role_policy" "gpu_deny_other_parameters" {
   name   = "deny-other-parameters"
   role   = aws_iam_role.gpu.id
   policy = data.aws_iam_policy_document.deny_other_parameters["gpu"].json
+}
+
+resource "aws_iam_role_policy" "gpu_ecr_pull" {
+  name   = "ecr-pull"
+  role   = aws_iam_role.gpu.id
+  policy = data.aws_iam_policy_document.ecr_pull["gpu"].json
 }
 
 resource "aws_iam_instance_profile" "gpu" {

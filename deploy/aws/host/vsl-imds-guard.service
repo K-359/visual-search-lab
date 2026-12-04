@@ -1,0 +1,15 @@
+# コンテナから IMDS への通信を絞る iptables のルールを、Docker より先に入れる（imds-guard.sh）
+[Unit]
+Description=VSL: restrict container access to IMDS
+Before=docker.service
+Wants=network-pre.target
+After=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/vsl-imds-guard
+
+[Install]
+WantedBy=multi-user.target
+RequiredBy=docker.service
