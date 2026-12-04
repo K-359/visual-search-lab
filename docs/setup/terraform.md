@@ -9,7 +9,9 @@
 
 GPU機は使い捨てなので Terraform には含めない（取り込みのときに作って消す）。
 
-2026-12-04 に `bootstrap`（7個）と `main`（35個）を apply した。apply 後の `terraform plan` は差分なし。
+2026-12-04 に `bootstrap`（7個）と `main`（35個）を apply した。同じ日に CPU機（3個）を追加で apply した。apply 後の `terraform plan` は差分なし。
+
+CPU機の起動時の準備は約1分で終わった（Docker 25.0.18、Compose v5.8.1、Tailscale 1.106.4）。`/data` はデータ用 EBS（xfs）で、Docker のデータは `/data/docker` にある。Tailscale には `vsl-cpu` として参加した。セキュリティグループでインバウンドを閉じているので、Mac との通信は Tailscale の中継サーバー（DERP、東京）経由になることがある（`tailscale ping` で約30ms）。
 
 ## main で作るもの
 
