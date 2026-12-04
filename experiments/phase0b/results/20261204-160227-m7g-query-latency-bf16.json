@@ -1,0 +1,12 @@
+{
+  "device": "cpu",
+  "dtype": "bf16",
+  "threads": 4,
+  "model_load_sec": 3.8,
+  "queries": 90,
+  "p50_ms": 292,
+  "p95_ms": 307,
+  "max_ms": 335,
+  "peak_rss_gb": 3.87
+}
+

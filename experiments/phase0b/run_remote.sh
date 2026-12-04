@@ -21,7 +21,7 @@ mkdir -p "$DIR/results"
 PKGS="torch==2.15.0 torchvision==0.29.2 transformers==5.2.0 sentence-transformers==6.3.0 qwen-vl-utils==0.0.14 pillow==13.0.0 pillow-heif==1.8.1 numpy==2.5.5"
 REVISION=bbd6cd4bf52cfc6716f752a2df80b2706720bd95
 
-lines=("set -euo pipefail" "export HOME=/root HF_HOME=/opt/vsl/hf" "mkdir -p /opt/vsl && cd /opt/vsl")
+lines=("set -eu" "export HOME=/root HF_HOME=/opt/vsl/hf" "mkdir -p /opt/vsl && cd /opt/vsl")
 if [ "$1" = setup ]; then
   lines+=(
     "export DEBIAN_FRONTEND=noninteractive"

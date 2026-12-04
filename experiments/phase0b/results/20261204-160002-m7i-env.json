@@ -1,0 +1,12 @@
+{
+  "platform": "Linux-7.0.0-1018-aws-x86_64-with-glibc2.39",
+  "machine": "x86_64",
+  "cpu_count": 4,
+  "python": "3.12.3",
+  "torch": "2.15.0+cu132",
+  "transformers": "5.2.0",
+  "sentence_transformers": "6.3.0",
+  "cuda": false,
+  "mem_gb": 15.3
+}
+

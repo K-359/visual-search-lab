@@ -1,0 +1,9 @@
+{
+  "a": "cpu:bf16",
+  "b": "cpu:fp32",
+  "text_cos_min": 0.99987,
+  "text_cos_mean": 0.99993,
+  "image_cos_min": 0.99864,
+  "image_cos_mean": 0.99905
+}
+
