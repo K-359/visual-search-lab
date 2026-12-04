@@ -90,7 +90,7 @@
 
 ### ソフトウェア
 
-- [ ] コンテナイメージをダイジェストで固定し、Pythonの依存は `uv.lock` などのロックファイルで固定する
+- [x] コンテナイメージをダイジェストで固定し、Pythonの依存は `uv.lock` などのロックファイルで固定する（2026-12-05。ベースイメージ（Dockerfile）と PostgreSQL・Qdrant（compose.yaml）はダイジェストで固定。自前のイメージは ECR のダイジェストでデプロイする（`deploy/aws/release.sh`）。依存は `uv.lock`・`package-lock.json`）
 - [ ] モデルのリビジョンを固定する。`trust_remote_code` で実行するモデルのコードは、読んで確かめたリビジョンだけを使う（[ADR 0017](decisions/0017-embedding-model-wemm-2b.md)）
 - [ ] 検索クエリ・ファイル名・位置情報をアプリのログに出さない
 
