@@ -52,7 +52,7 @@
 - [ ] import-cli で、除外リストの写真を除いて取り込む
 - [ ] API経由の画像配信の性能を確認する
 - [ ] 完全削除（F-11）を実装し、テスト用の写真で確認する
-- [ ] iPhone・MacからTailscale経由で検索できる（2026-12-05: Mac から `https://vsl-cpu.<tailnet名>.ts.net` を開け、検索の API が応答した。iPhone は未確認）
+- [x] iPhone・MacからTailscale経由で検索できる（2026-12-05: Mac・iPhone の Safari から `https://vsl-cpu.<tailnet名>.ts.net` を開けた。Mac では検索の API の応答も確認。写真を入れた後の検索結果は、インデックス作成の後に確かめる）
 - [ ] iOS SafariからのアップロードでのHEIC変換・位置情報の扱いを確認
 
 **完了条件**: 要件 F-01〜F-11 とN-11を満たし、普段使いできる。
