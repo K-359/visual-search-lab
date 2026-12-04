@@ -47,6 +47,14 @@ Docker Desktop を起動しておく。amd64 のイメージを Mac（arm64）�
 deploy/aws/release.sh
 ```
 
+push すると ECR が OS のパッケージの脆弱性をスキャンする（基本スキャン。Python のパッケージは対象外 [要確認]）。デプロイの前に結果を見る。
+
+```bash
+for r in app ml web; do echo "$r $(aws ecr describe-image-scan-findings --profile vsl --repository-name vsl/$r --image-id imageTag=<リビジョン> --query imageScanFindings.findingSeverityCounts --output json | tr -d ' \n')"; done
+```
+
+2026-12-05 の最初の push では、app に HIGH 13件、web に CRITICAL 22件・HIGH 98件が見つかった。ベースイメージ側の更新の遅れが原因で、Debian・Alpine のセキュリティ更新を当て、nginx を公式の 1.30.8 にして直した（111ae056d7a0）。残りは app・ml の HIGH 4件（util-linux。Debian に修正版がまだない）で、web は0件。
+
 CPU機を起動してから、`release.sh` の最後に表示されたリビジョンを指定する。
 
 ```bash
