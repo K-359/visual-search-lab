@@ -7,7 +7,7 @@
 | `bootstrap/` | Terraform の state を置くバケット（`vsl-tfstate-<アカウントID>`） | ローカル（git の管理外） |
 | `main/` | VPC、S3（写真用・モデル用）、ECR、IAM ロール（CPU機・GPU機）、セキュリティグループ、CPU機 | `bootstrap/` で作ったバケット |
 
-GPU機は使い捨てなので Terraform には含めない（取り込みのときに作って消す）。
+GPU機は使い捨てなので、インスタンスは Terraform に含めず、起動テンプレート（`gpu.tf`）だけを持つ。取り込みのときに `deploy/aws/gpu-index.sh` で作り、終わると自分で終了する。
 
 2026-12-04 に `bootstrap`（7個）と `main`（35個）を apply した。同じ日に CPU機（3個）を追加で apply した。apply 後の `terraform plan` は差分なし。
 

@@ -24,6 +24,7 @@ def _env(name: str, default: str | None = None) -> str | None:
 class Settings:
     database_url: str
     qdrant_url: str
+    qdrant_api_key: str | None  # AWS では必須（GPU機から tailnet 経由でつなぐため）。Mac での開発では使わない
     storage_backend: str  # local / s3
     storage_local_root: Path
     s3_bucket: str | None
@@ -56,6 +57,7 @@ def get_settings() -> Settings:
     return Settings(
         database_url=_database_url(),
         qdrant_url=os.environ.get("QDRANT_URL", "http://localhost:6333"),
+        qdrant_api_key=_env("QDRANT_API_KEY") or None,
         storage_backend=os.environ.get("STORAGE_BACKEND", "local"),
         storage_local_root=Path(os.environ.get("STORAGE_LOCAL_ROOT", "./.data/storage")),
         s3_bucket=os.environ.get("S3_BUCKET"),
