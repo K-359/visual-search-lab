@@ -49,7 +49,8 @@ APP_IMAGE=$APP_IMAGE
 ML_IMAGE=$ML_IMAGE
 WEB_IMAGE=$WEB_IMAGE
 ENV
-tar -C "$work/bundle" -czf "$work/bundle.tgz" .
+# macOS の拡張属性を入れない（Linux の tar が警告を出すため）
+COPYFILE_DISABLE=1 tar --no-xattrs -C "$work/bundle" -czf "$work/bundle.tgz" .
 aws s3 cp --only-show-errors "$work/bundle.tgz" "s3://$MODELS_BUCKET/deploy/$REV.tgz"
 
 cat "$work/bundle/release.env"
