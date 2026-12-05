@@ -160,10 +160,12 @@ sudo docker exec vsl-postgres-1 psql -U vsl -d vsl -c "UPDATE images SET status 
 
 インデックス作成（indexer）は GPU機で行うので、まだ確かめていない。
 
+2026-12-05 には、AWS の権限を持たないコンテナの外への通信を止めた（リビジョン ccb9c367885f）。各コンテナのネットワークから試すと、PostgreSQL・Qdrant・web・query-embedder はインターネット・S3・IMDS のどれにも届かず、api・thumbnailer だけが届いた。web から api へのコンテナ同士の通信、Mac からの Web 画面・検索・Qdrant（キーなしで 401）・PostgreSQL の TCP は、これまでどおりだった。Docker を再起動してもルールは残った。
+
 ## 起動後に確かめること
 
 security.md の投入前チェックリストの項目。
 
-- api・thumbnailer からは IMDS に届き、web・query-embedder・PostgreSQL・Qdrant からは届かない
+- api・thumbnailer からは IMDS に届き、web・query-embedder・PostgreSQL・Qdrant からは届かない。後者はインターネットにも届かない
 - Docker を再起動しても、ホストを再起動しても、遮断が残る
 - iPhone と Mac から `https://vsl-cpu.<tailnet名>.ts.net` を開ける
