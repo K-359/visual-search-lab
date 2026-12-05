@@ -4,16 +4,31 @@
 #
 # api・thumbnailer の IP アドレスを固定し、それ以外のコンテナから IMDS への通信を
 # ホストの iptables で遮断する（ADR 0015、deploy/aws/host/imds-guard.sh）。
+#
+# GPU機の indexer が tailnet 経由でつなげるよう、PostgreSQL と Qdrant をホストの 127.0.0.1 に出し、
+# install.sh が `tailscale serve --tcp` で tailnet にだけ転送する。Qdrant には API キーを付ける。
 x-aws-env: &aws-env
   STORAGE_BACKEND: s3
   S3_BUCKET: ${S3_BUCKET:?}
   AWS_DEFAULT_REGION: ap-northeast-1
+  QDRANT_API_KEY_FILE: /run/secrets/qdrant_api_key
 
 services:
+  postgres:
+    ports: ["127.0.0.1:5432:5432"]
+
+  qdrant:
+    ports: ["127.0.0.1:6333:6333"]
+    secrets:
+      # Qdrant は config/local.yaml を最後に読む。API キーはここに書く（環境変数には置かない）
+      - source: qdrant_config
+        target: /qdrant/config/local.yaml
+
   api:
     build: !reset null
     image: ${APP_IMAGE:?}
     environment: *aws-env
+    secrets: [postgres_password, qdrant_api_key]
     volumes: !reset []
     networks:
       default:
@@ -22,6 +37,7 @@ services:
   thumbnailer:
     image: ${APP_IMAGE:?}
     environment: *aws-env
+    secrets: [postgres_password, qdrant_api_key]
     volumes: !reset []
     networks:
       default:
@@ -42,10 +58,14 @@ services:
   indexer:
     image: ${ML_IMAGE:?}
 
+# install.sh が SSM パラメータストアから書き出す
 secrets:
   postgres_password:
-    # install.sh が SSM パラメータストアから書き出す
     file: /opt/vsl/secrets/postgres_password
+  qdrant_api_key:
+    file: /opt/vsl/secrets/qdrant_api_key
+  qdrant_config:
+    file: /opt/vsl/secrets/qdrant_local.yaml
 
 networks:
   default:

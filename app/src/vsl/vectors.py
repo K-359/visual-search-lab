@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+import warnings
 from datetime import datetime
 
 from qdrant_client import QdrantClient, models
@@ -14,7 +15,11 @@ ALIAS = "images"
 
 
 def client() -> QdrantClient:
-    return QdrantClient(url=get_settings().qdrant_url, timeout=30)
+    settings = get_settings()
+    # 通信は Tailscale（WireGuard）か同じホストの中なので、http のまま API キーを送る
+    if settings.qdrant_api_key:
+        warnings.filterwarnings("ignore", message="Api key is used with an insecure connection")
+    return QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key, timeout=30)
 
 
 def ensure_collection(qc: QdrantClient, info: ModelInfo) -> str:

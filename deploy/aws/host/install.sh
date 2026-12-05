@@ -18,15 +18,21 @@ systemctl restart vsl-imds-guard.service
 
 echo "--- 2. シークレットを SSM パラメータストアから書き出す"
 install -d -m 0700 /opt/vsl/secrets
-umask 077
-aws ssm get-parameter --region "$REGION" --name /vsl/cpu/postgres-password --with-decryption \
-  --query Parameter.Value --output text | tr -d '\r\n' > /opt/vsl/secrets/postgres_password.tmp
-[ -s /opt/vsl/secrets/postgres_password.tmp ] || { echo "パスワードが空"; exit 1; }
-mv /opt/vsl/secrets/postgres_password.tmp /opt/vsl/secrets/postgres_password
-# api・thumbnailer はユーザー 10001 で動く。postgres は root のうちに読む
-chown 10001:10001 /opt/vsl/secrets/postgres_password
-chmod 0400 /opt/vsl/secrets/postgres_password
-umask 022
+# 1つのパラメータを読んで、ファイルに書く（所有者 uid、権限 0400）
+write_secret() { # <パラメータ名> <ファイル> <uid>
+  local tmp="$2.tmp"
+  (umask 077 && aws ssm get-parameter --region "$REGION" --name "$1" --with-decryption \
+    --query Parameter.Value --output text | tr -d '\r\n' > "$tmp")
+  [ -s "$tmp" ] || { echo "$1 が空"; exit 1; }
+  chown "$3:$3" "$tmp"
+  chmod 0400 "$tmp"
+  mv "$tmp" "$2"
+}
+# api・thumbnailer はユーザー 10001 で動く。PostgreSQL と Qdrant は root のうちに読む
+write_secret /vsl/cpu/postgres-password /opt/vsl/secrets/postgres_password 10001
+write_secret /vsl/cpu/qdrant-api-key /opt/vsl/secrets/qdrant_api_key 10001
+(umask 077 && printf 'service:\n  api_key: "%s"\n' "$(cat /opt/vsl/secrets/qdrant_api_key)" > /opt/vsl/secrets/qdrant_local.yaml)
+chmod 0400 /opt/vsl/secrets/qdrant_local.yaml
 
 echo "--- 3. モデルの重みをモデル用バケットから置く"
 mkdir -p /data/models
@@ -41,7 +47,11 @@ compose=(docker compose --project-name vsl --env-file release.env -f compose.yam
 docker logout "$ECR_REGISTRY" >/dev/null
 ln -sfn "$REL" /opt/vsl/current
 
-echo "--- 5. Tailscale で HTTPS で公開する（tailnet の中だけ）"
+echo "--- 5. Tailscale で tailnet の中にだけ公開する"
+# Web 画面（HTTPS）と、GPU機の indexer が使う PostgreSQL・Qdrant（TCP の転送）
 tailscale serve --bg --https=443 http://127.0.0.1:8080 || echo "tailscale serve に失敗した。管理画面で HTTPS を有効にしてから実行し直す"
+tailscale serve --bg --tcp=5432 tcp://127.0.0.1:5432
+tailscale serve --bg --tcp=6333 tcp://127.0.0.1:6333
+tailscale serve status
 
 "${compose[@]}" ps --format 'table {{.Service}}\t{{.State}}\t{{.Status}}'

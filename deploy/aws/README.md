@@ -15,7 +15,10 @@ deploy.sh ── SSM Run Command ───────────────�
 | `upload-model.sh` | Mac | Hugging Face のキャッシュにあるモデル（約5GB）をモデル用バケットに置く。初回とモデルを変えたときだけ |
 | `release.sh` | Mac | イメージを amd64 でビルドして ECR に push し、Compose の設定とホスト用のスクリプトをまとめてモデル用バケットに置く。タグは Git のリビジョン（12桁）で、上書きできない |
 | `deploy.sh <rev>` | Mac | SSM で CPU機に配布物を展開し、`host/install.sh` を実行する |
-| `host/install.sh` | CPU機 | IMDS の遮断、シークレットの書き出し、モデルの配置、`docker compose up`、`tailscale serve` |
+| `host/install.sh` | CPU機 | IMDS の遮断、シークレットの書き出し、モデルの配置、`docker compose up`、`tailscale serve`（Web 画面の HTTPS と、PostgreSQL・Qdrant の TCP の転送） |
+| `gpu-index.sh <rev> [--spot]` | Mac | GPU機を起動テンプレート（`gpu.tf`）から起動し、SSM で `host/gpu-setup.sh` を実行する。g6 → g5 → g4dn の順に、空きのある AZ を探す |
+| `host/gpu-setup.sh` | GPU機 | Tailscale への参加（エフェメラル）、シークレットとモデルの配置、イメージの取得、CUDA の確認をして、indexer を systemd の `vsl-index` として動かす |
+| `host/gpu-job.sh` | GPU機 | indexer を動かし、未処理の画像がなくなったら GPU機を終了（terminate）する。失敗したときは30分待ってから終了する |
 | `host/imds-guard.sh` | CPU機 | api・thumbnailer 以外のコンテナから IMDS への通信を遮断する iptables のルール（[ADR 0015](../../docs/decisions/0015-container-imds-access.md)）。`vsl-imds-guard.service` で Docker より先に入れる |
 | `../compose/compose.aws.yaml` | CPU機 | `compose.yaml` への上書き。ECR のイメージをダイジェストで指定し、保存先を S3 にし、api・thumbnailer の IP を固定する |
 
@@ -30,10 +33,26 @@ deploy.sh ── SSM Run Command ───────────────�
    aws ssm put-parameter --profile vsl --name /vsl/cpu/postgres-password --type SecureString --value "$(openssl rand -base64 33 | tr -d '/+=\n')"
    ```
 
-3. Tailscale の管理画面の **DNS** で、MagicDNS と **HTTPS Certificates** を有効にする。Web 画面を `https://vsl-cpu.<tailnet名>.ts.net` で開くため（`tailscale serve`）
+3. Qdrant の API キーを作り、CPU機と GPU機の両方のパスに置く。PostgreSQL のパスワードも GPU機のパスに写す（GPU機のロールは `/vsl/gpu/*` しか読めないため）
+
+   ```bash
+   K="$(openssl rand -hex 32)" && aws ssm put-parameter --profile vsl --name /vsl/cpu/qdrant-api-key --type SecureString --value "$K" && aws ssm put-parameter --profile vsl --name /vsl/gpu/qdrant-api-key --type SecureString --value "$K"; unset K
+   ```
+
+   ```bash
+   P="$(aws ssm get-parameter --profile vsl --name /vsl/cpu/postgres-password --with-decryption --query Parameter.Value --output text)" && aws ssm put-parameter --profile vsl --name /vsl/gpu/postgres-password --type SecureString --value "$P"; unset P
+   ```
+
+4. GPU機用の Tailscale の認証キーを作って置く。管理画面で **Reusable と Ephemeral をオン**にする（GPU機は毎回作り直し、削除されたら tailnet からも消える）。有効期限は最長90日
+
+   ```bash
+   read -rs TS_KEY && aws ssm put-parameter --profile vsl --name /vsl/gpu/tailscale-authkey --type SecureString --value "$TS_KEY" && unset TS_KEY
+   ```
+
+5. Tailscale の管理画面の **DNS** で、MagicDNS と **HTTPS Certificates** を有効にする。Web 画面を `https://vsl-cpu.<tailnet名>.ts.net` で開くため（`tailscale serve`）
    - 証明書を発行すると、このホスト名は公開の Certificate Transparency ログに載る。tailnet 名がランダムな文字列なら、個人を特定する情報は含まれない
    - Mac の Tailscale の設定で「Use Tailscale DNS settings」をオンにする（オフだとホスト名を引けない）
-4. モデルを置く
+6. モデルを置く
 
    ```bash
    deploy/aws/upload-model.sh
@@ -64,6 +83,20 @@ aws ec2 start-instances --profile vsl --instance-ids "$(terraform -chdir=deploy/
 ```bash
 deploy/aws/deploy.sh <リビジョン>
 ```
+
+## インデックスを作る（GPU機）
+
+CPU機を起動し、同じリビジョンを `deploy.sh` で反映してから実行する。GPU機の起動から CUDA の確認までは数分で、その後 indexer がバックグラウンドで動く。未処理の画像がなくなると GPU機は自分で終了する（消し忘れの安全装置として、8時間で必ず終了する）。
+
+```bash
+deploy/aws/gpu-index.sh <リビジョン>
+```
+
+Spot で起動するときは `--spot` を付ける。中断されても、処理中の画像はリースが切れると未処理に戻る。
+
+進み具合は Web 画面か `/api/status` で見る。GPU機のログは、SSM のセッションで `journalctl -u vsl-index -f`。
+
+PostgreSQL と Qdrant は、CPU機の `tailscale serve --tcp` で tailnet にだけ出している。tailnet の自分の端末からは届くので、PostgreSQL はパスワード、Qdrant は API キーで守る。
 
 ## 2026-12-05 の初回デプロイの結果
 
