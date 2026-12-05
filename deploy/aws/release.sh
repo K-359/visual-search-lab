@@ -3,7 +3,7 @@
 # モデル用バケットの deploy/<リビジョン>.tgz に置く。CPU機への反映は deploy.sh で行う。
 # コミット済みの状態からだけ作る（イメージのタグに Git のリビジョンを使い、上書きできない設定にしているため）。
 #
-# app/・web/ を変えていないときは、IMAGES_FROM=<前のリビジョン> を付けると、ビルドせずに前のイメージへ
+# イメージに入るファイル（app/src・依存・Dockerfile、web/）を変えていないときは、IMAGES_FROM=<前のリビジョン> を付けると、ビルドせずに前のイメージへ
 # 今のリビジョンのタグを付ける（ECR の中だけで済み、数GB の push をしない）。
 #   IMAGES_FROM=95851c413138 deploy/aws/release.sh
 set -euo pipefail
@@ -21,6 +21,9 @@ aws ecr get-login-password | docker login --username AWS --password-stdin "$REG"
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
+# イメージの中身を決めるファイル（テストなどは含まない）
+IMAGE_INPUTS=(app/Dockerfile app/.dockerignore app/pyproject.toml app/uv.lock app/src web)
+
 # 1つのイメージを作って push し、ダイジェスト付きの名前を出力する。同じリビジョンが push 済みなら作らない
 image() {
   local name=$1 ctx=$2
@@ -29,7 +32,7 @@ image() {
   digest="$(aws ecr describe-images --repository-name "vsl/$name" --image-ids "imageTag=$REV" \
     --query 'imageDetails[0].imageDigest' --output text 2>/dev/null || true)"
   if [[ "$digest" != sha256:* && -n "${IMAGES_FROM:-}" ]]; then
-    git diff --quiet "$IMAGES_FROM" HEAD -- app web || { echo "app/・web/ が $IMAGES_FROM から変わっているので使い回せない" >&2; exit 1; }
+    git diff --quiet "$IMAGES_FROM" HEAD -- "${IMAGE_INPUTS[@]}" || { echo "イメージに入るファイルが $IMAGES_FROM から変わっているので使い回せない" >&2; exit 1; }
     echo "=== retag vsl/$name:$IMAGES_FROM → $REV" >&2
     aws ecr put-image --repository-name "vsl/$name" --image-tag "$REV" --image-manifest \
       "$(aws ecr batch-get-image --repository-name "vsl/$name" --image-ids "imageTag=$IMAGES_FROM" \
