@@ -43,7 +43,24 @@ for name in postgres-password qdrant-api-key; do
   chmod 0400 "$f"
 done
 
-echo "--- 4. モデルの重みとイメージを取得する"
+echo "--- 4. 権限を確かめる（security.md。GPU機は原本を読めるが、書き込み・削除はできない）"
+expect_denied() { # <説明> <コマンド...>
+  local what=$1 out
+  shift
+  if out="$("$@" 2>&1)"; then
+    echo "GPU機が $what できてしまった。IAM ロールを確かめる"; exit 1
+  fi
+  echo "$out" | grep -q AccessDenied || { echo "$what: 想定外のエラー: $out"; exit 1; }
+  echo "拒否された: $what"
+}
+expect_denied "原本への書き込み" aws s3api put-object --region "$REGION" --bucket "$S3_BUCKET" --key originals/_gpu-permission-check
+expect_denied "原本の削除" aws s3api delete-object --region "$REGION" --bucket "$S3_BUCKET" --key originals/_gpu-permission-check
+expect_denied "サムネイルの読み取り" aws s3api get-object --region "$REGION" --bucket "$S3_BUCKET" --key thumbnails/_gpu-permission-check.webp /dev/null
+expect_denied "CPU機のパラメータの読み取り" aws ssm get-parameter --region "$REGION" --name /vsl/cpu/postgres-password
+aws s3api list-objects-v2 --region "$REGION" --bucket "$S3_BUCKET" --prefix originals/ --max-items 1 >/dev/null
+echo "許可された: 原本の一覧"
+
+echo "--- 5. モデルの重みとイメージを取得する"
 mkdir -p /opt/vsl/models
 aws s3 sync --region "$REGION" --only-show-errors "s3://$MODELS_BUCKET/hf/" /opt/vsl/models/
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
@@ -71,7 +88,7 @@ HF_HOME=/models
 MODEL_DTYPE=$DTYPE
 ENV
 
-echo "--- 5. indexer を動かす（systemd の vsl-index。ログは journalctl -u vsl-index）"
+echo "--- 6. indexer を動かす（systemd の vsl-index。ログは journalctl -u vsl-index）"
 systemctl reset-failed vsl-index 2>/dev/null || true
 systemd-run --unit vsl-index --collect -p StandardOutput=journal bash "$REL/host/gpu-job.sh" "$ML_IMAGE"
 sleep 5
