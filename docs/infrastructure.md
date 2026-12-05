@@ -32,7 +32,7 @@ Kubernetesのノード参加・離脱、taint / toleration、nodeSelector、NVID
 | 原本・サムネイル・プレビュー | S3 | パブリックアクセス完全ブロック。API経由で配信し、オブジェクト操作はVPCエンドポイント経由に限定。バージョニングを有効にする |
 | モデル重み | S3（写真用とは別のバケット） | GPUノード起動時にS3から取得（コンテナイメージに焼き込まない）。写真は含まないので、VPC限定の対象にせず、Macから配置できるようにする |
 | PostgreSQL・Qdrant | EBS gp3（CPUノード） | k3sのPVC。EBSは暗号化する |
-| バックアップ | S3 | PostgreSQLのダンプ、Qdrantのスナップショット（方式は未決定） |
+| バックアップ | S3（写真用バケットの `backups/postgres/`） | PostgreSQL のダンプだけ。CPU機の稼働中に6時間ごと、30日で消える。Qdrant は原本から作り直す（[ADR 0018](decisions/0018-backup-postgres-only.md)） |
 
 ## 4. ネットワーク・アクセス制御
 
@@ -120,7 +120,6 @@ Kubernetesのノード参加・離脱、taint / toleration、nodeSelector、NVID
 
 ## 10. 未決定事項
 
-- バックアップ・リストアの方式と頻度
 - 監視（ログ・メトリクス）の構成
 - 自動停止の判定方法
 - 起動用Lambdaの認証方式（[security.md](security.md)）

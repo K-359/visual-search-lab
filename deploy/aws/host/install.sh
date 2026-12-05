@@ -47,6 +47,12 @@ compose=(docker compose --project-name vsl --env-file release.env -f compose.yam
 docker logout "$ECR_REGISTRY" >/dev/null
 ln -sfn "$REL" /opt/vsl/current
 
+echo "--- 4b. PostgreSQL のバックアップのタイマー（ADR 0018）"
+install -m 0755 host/backup.sh /usr/local/sbin/vsl-backup
+install -m 0644 host/vsl-backup.service host/vsl-backup.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now vsl-backup.timer
+
 echo "--- 5. Tailscale で tailnet の中にだけ公開する"
 # Web 画面（HTTPS）と、GPU機の indexer が使う PostgreSQL・Qdrant（TCP の転送）
 tailscale serve --bg --https=443 http://127.0.0.1:8080 || echo "tailscale serve に失敗した。管理画面で HTTPS を有効にしてから実行し直す"

@@ -19,6 +19,7 @@ deploy.sh ── SSM Run Command ───────────────�
 | `gpu-index.sh <rev> [--spot]` | Mac | GPU機を起動テンプレート（`gpu.tf`）から起動し、SSM で `host/gpu-setup.sh` を実行する。g6 → g5 → g4dn の順に、空きのある AZ を探す |
 | `host/gpu-setup.sh` | GPU機 | Tailscale への参加（エフェメラル）、シークレットとモデルの配置、イメージの取得、CUDA の確認をして、indexer を systemd の `vsl-index` として動かす |
 | `host/gpu-job.sh` | GPU機 | indexer を動かし、未処理の画像がなくなったら GPU機を終了（terminate）する。失敗したときは30分待ってから終了する |
+| `host/backup.sh` | CPU機 | PostgreSQL をダンプして、写真用バケットの `backups/postgres/` に置く（[ADR 0018](../../docs/decisions/0018-backup-postgres-only.md)）。`vsl-backup.timer` が起動の15分後と6時間ごとに実行する |
 | `host/imds-guard.sh` | CPU機 | api・thumbnailer 以外のコンテナから IMDS への通信を遮断する iptables のルール（[ADR 0015](../../docs/decisions/0015-container-imds-access.md)）。`vsl-imds-guard.service` で Docker より先に入れる |
 | `../compose/compose.aws.yaml` | CPU機 | `compose.yaml` への上書き。ECR のイメージをダイジェストで指定し、保存先を S3 にし、api・thumbnailer の IP を固定する |
 
@@ -97,6 +98,30 @@ Spot で起動するときは `--spot` を付ける。中断されても、処�
 進み具合は Web 画面か `/api/status` で見る。GPU機のログは、SSM のセッションで `journalctl -u vsl-index -f`。
 
 PostgreSQL と Qdrant は、CPU機の `tailscale serve --tcp` で tailnet にだけ出している。tailnet の自分の端末からは届くので、PostgreSQL はパスワード、Qdrant は API キーで守る。
+
+## バックアップと復元
+
+PostgreSQL のバックアップは、CPU機が動いている間に自動で取る。手動で取るときは、SSM のセッションで次を実行する。
+
+```bash
+sudo vsl-backup
+```
+
+復元は、CPU機の SSM のセッションで行う。写真用バケットは VPC エンドポイント経由でしか読めないので、Mac からは取り出せない。
+
+```bash
+source /opt/vsl/current/release.env && aws s3 ls "s3://$S3_BUCKET/backups/postgres/"
+```
+
+```bash
+aws s3 cp "s3://$S3_BUCKET/backups/postgres/<日時>.dump" /data/restore.dump && sudo docker exec -i vsl-postgres-1 pg_restore -U vsl -d vsl --clean --if-exists < /data/restore.dump && rm /data/restore.dump
+```
+
+Qdrant を失ったときは、インデックス済みの画像を未処理に戻し、GPU機で作り直す（3万枚で数時間・数ドル）。
+
+```bash
+sudo docker exec vsl-postgres-1 psql -U vsl -d vsl -c "UPDATE images SET status = 'thumbnailed' WHERE status = 'indexed'"
+```
 
 ## 2026-12-05 の GPU機での初回のインデックス作成
 
