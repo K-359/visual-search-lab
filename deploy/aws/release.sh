@@ -2,6 +2,10 @@
 # Mac で実行: イメージを amd64 でビルドして ECR に push し、配布物（Compose の設定とホスト用のスクリプト）を
 # モデル用バケットの deploy/<リビジョン>.tgz に置く。CPU機への反映は deploy.sh で行う。
 # コミット済みの状態からだけ作る（イメージのタグに Git のリビジョンを使い、上書きできない設定にしているため）。
+#
+# app/・web/ を変えていないときは、IMAGES_FROM=<前のリビジョン> を付けると、ビルドせずに前のイメージへ
+# 今のリビジョンのタグを付ける（ECR の中だけで済み、数GB の push をしない）。
+#   IMAGES_FROM=95851c413138 deploy/aws/release.sh
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 export AWS_PROFILE="${AWS_PROFILE:-vsl}" AWS_REGION=ap-northeast-1
@@ -24,6 +28,15 @@ image() {
   local digest
   digest="$(aws ecr describe-images --repository-name "vsl/$name" --image-ids "imageTag=$REV" \
     --query 'imageDetails[0].imageDigest' --output text 2>/dev/null || true)"
+  if [[ "$digest" != sha256:* && -n "${IMAGES_FROM:-}" ]]; then
+    git diff --quiet "$IMAGES_FROM" HEAD -- app web || { echo "app/・web/ が $IMAGES_FROM から変わっているので使い回せない" >&2; exit 1; }
+    echo "=== retag vsl/$name:$IMAGES_FROM → $REV" >&2
+    aws ecr put-image --repository-name "vsl/$name" --image-tag "$REV" --image-manifest \
+      "$(aws ecr batch-get-image --repository-name "vsl/$name" --image-ids "imageTag=$IMAGES_FROM" \
+        --query 'images[0].imageManifest' --output text)" >/dev/null
+    digest="$(aws ecr describe-images --repository-name "vsl/$name" --image-ids "imageTag=$REV" \
+      --query 'imageDetails[0].imageDigest' --output text)"
+  fi
   if [[ "$digest" != sha256:* ]]; then
     echo "=== build vsl/$name:$REV" >&2
     docker buildx build --platform linux/amd64 --provenance=false --sbom=false "$@" \
