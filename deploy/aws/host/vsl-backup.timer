@@ -1,0 +1,10 @@
+# 起動の15分後と、その後6時間ごとに PostgreSQL をバックアップする（ADR 0018）
+[Unit]
+Description=VSL: back up PostgreSQL every 6 hours while running
+
+[Timer]
+OnBootSec=15min
+OnUnitActiveSec=6h
+
+[Install]
+WantedBy=timers.target

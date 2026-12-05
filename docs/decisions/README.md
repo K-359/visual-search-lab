@@ -29,6 +29,7 @@
 | [0015](0015-container-imds-access.md) | IMDSに届くコンテナを通信制限で絞る | Accepted |
 | [0016](0016-aws-resource-tagging.md) | AWSリソースにタグ project=visual-search-lab を付ける | Accepted |
 | [0017](0017-embedding-model-wemm-2b.md) | EmbeddingモデルをWeMM-Embedding-2Bに変更する | Accepted |
+| [0018](0018-backup-postgres-only.md) | PostgreSQL だけを写真用バケットにバックアップし、Qdrant は作り直す | Accepted |
 
 ## テンプレート
 

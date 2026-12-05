@@ -20,12 +20,13 @@ CPU機の起動時の準備は約1分で終わった（Docker 25.0.18、Compose 
 | VPC | このプロジェクト専用（`10.42.0.0/16`）。デフォルトVPCは nebou-ogori と共有しているので使わない。パブリックサブネットを 1a・1c・1d に1つずつ（GPU機を空きのある AZ で起動するため）。NAT Gateway は使わない |
 | S3 ゲートウェイエンドポイント | 追加料金なし。写真用バケットのオブジェクト操作はこの経路だけを許可する |
 | セキュリティグループ `vsl-node` | インバウンドなし、アウトバウンドはすべて許可。VPC の default セキュリティグループは規則を外して使わない |
-| 写真用バケット `vsl-photos-<アカウントID>` | パブリックアクセスを完全にブロック、TLS 必須、SSE-S3、バージョニング。古いバージョンは30日で削除。オブジェクトの読み書き・削除は VPC エンドポイント経由だけ（[ADR 0011](../decisions/0011-private-image-delivery.md)）。`prevent_destroy` で誤って消さないようにする |
+| 写真用バケット `vsl-photos-<アカウントID>` | パブリックアクセスを完全にブロック、TLS 必須、SSE-S3、バージョニング。古いバージョンは30日で削除。PostgreSQL のバックアップ（`backups/postgres/`）も30日で削除（[ADR 0018](../decisions/0018-backup-postgres-only.md)）。オブジェクトの読み書き・削除は VPC エンドポイント経由だけ（[ADR 0011](../decisions/0011-private-image-delivery.md)）。`prevent_destroy` で誤って消さないようにする |
 | モデル用バケット `vsl-models-<アカウントID>` | パブリックアクセスを完全にブロック、TLS 必須。写真を含まないので VPC 限定にはせず、Mac から置ける。モデルの重み（`hf/`）と、デプロイの配布物（`deploy/`）を置く（[deploy/aws/README.md](../../deploy/aws/README.md)） |
 | ECR `vsl/app`・`vsl/ml`・`vsl/web`（`ecr.tf`） | タグは上書き不可、push 時にスキャン、直近5個だけ残す。CPU機・GPU機のロールは pull だけ（GPU機は `vsl/ml` だけ）。push は Mac から管理者で行う |
 | IAM ロール `vsl-cpu` | SSM で接続できる。写真の読み書きと削除マーカーの作成まで（古いバージョンの削除・バケットの設定変更は明示的に拒否）。モデルの読み取り。SSM パラメータは `/vsl/cpu/*` だけ |
 | IAM ロール `vsl-gpu` | SSM で接続できる。原本（`originals/`）とモデルの読み取りだけ。SSM パラメータは `/vsl/gpu/*` だけ |
 
+| CloudTrail の証跡 `vsl-account`（`cloudtrail.tf`） | 全リージョンの管理イベントを記録する（アカウント全体なので nebou-ogori の操作も含む）。ログは `vsl-cloudtrail-<アカウントID>` に1年残し、ログファイルの検証を有効にする。データイベントは記録しない |
 | CPU機 `vsl-cpu`（`cpu.tf`） | m7i.xlarge、Amazon Linux 2023、ap-northeast-1a。IMDSv2 必須でホップ制限2（[ADR 0015](../decisions/0015-container-imds-access.md)）。ルートの EBS（16GB）とは別に、データ用の EBS（40GB、gp3、暗号化、`prevent_destroy`）を `/data` に付け、Docker のイメージとボリュームを置く。インスタンスを作り直してもデータを引き継げる |
 
 AWS 管理ポリシー `AmazonSSMManagedInstanceCore` は、すべての SSM パラメータの読み取りを許可している。そのままだと GPU機が CPU機のシークレットを読めてしまうので、自分のパス以外のパラメータの読み取りを明示的に拒否している。

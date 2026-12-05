@@ -62,6 +62,18 @@ resource "aws_s3_bucket_lifecycle_configuration" "photos" {
     }
   }
 
+  # PostgreSQL のバックアップは、作ってから30日で消す（ADR 0018）
+  rule {
+    id     = "expire-postgres-backups"
+    status = "Enabled"
+    filter {
+      prefix = "backups/postgres/"
+    }
+    expiration {
+      days = var.photo_noncurrent_days
+    }
+  }
+
   rule {
     id     = "abort-incomplete-multipart-uploads"
     status = "Enabled"
