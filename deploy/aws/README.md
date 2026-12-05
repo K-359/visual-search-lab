@@ -123,6 +123,8 @@ Qdrant を失ったときは、インデックス済みの画像を未処理に�
 sudo docker exec vsl-postgres-1 psql -U vsl -d vsl -c "UPDATE images SET status = 'thumbnailed' WHERE status = 'indexed'"
 ```
 
+2026-12-05 に CPU機で確かめた（リビジョン e0b38754dc2e）。確認用のテーブルに値を入れてバックアップを取り、値を書き換えてから復元すると、バックアップ時点の値に戻った。ダンプは数KB（写真0枚のとき）。Mac から読むと 403 になり、GPU機のロールも読めない（ポリシーシミュレーターで確認）。
+
 ## 2026-12-05 の GPU機での初回のインデックス作成
 
 リビジョン 95851c413138。g6.xlarge（L4）に空きがあり、1a で起動できた（オンデマンド）。
