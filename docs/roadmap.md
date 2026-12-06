@@ -47,13 +47,13 @@
 ## Phase 1: Docker ComposeでMVP
 
 - [x] AWS の土台（VPC・S3・IAM）と CPU機（m7i.xlarge）を Terraform で作る（2026-12-04。CPU機は Docker・Compose を入れ、Tailscale に参加済み。[手順](setup/terraform.md)）
-- [ ] api / web / query-embedder / thumbnailer / indexer / PostgreSQL / Qdrant をComposeで動かす（2026-11-24: Macで、合成画像での取り込み・サムネイル・インデックス・検索・完全削除まで動作。EC2・S3は未確認。[手順](setup/local-dev.md)）。2026-12-05: GPU機（g6.xlarge）の indexer で合成画像のインデックスを作り、検索で正しい画像が1位になった。CPU機で indexer 以外を起動し、Mac から Tailscale 経由で検索の API まで動作（[手順](../deploy/aws/README.md)）。合成画像で、S3 への保存・サムネイル生成・API 経由の配信・完全削除（削除マーカー）まで確認
+- [x] api / web / query-embedder / thumbnailer / indexer / PostgreSQL / Qdrant をComposeで動かす（2026-12-06: AWS で全件の取り込み・インデックス・検索まで動作。2026-11-24: Macで、合成画像での取り込み・サムネイル・インデックス・検索・完全削除まで動作。EC2・S3は未確認。[手順](setup/local-dev.md)）。2026-12-05: GPU機（g6.xlarge）の indexer で合成画像のインデックスを作り、検索で正しい画像が1位になった。CPU機で indexer 以外を起動し、Mac から Tailscale 経由で検索の API まで動作（[手順](../deploy/aws/README.md)）。合成画像で、S3 への保存・サムネイル生成・API 経由の配信・完全削除（削除マーカー）まで確認
 - [x] [security.md](security.md) の投入前チェックリストを満たす（全件を取り込む前に必須）（2026-12-06。GPU機の権限は、全件のインデックス作成のときに実機で確認）
 - [x] import-cli で、除外リストの写真を除いて取り込む（2026-12-06: 34,570枚を取り込み、サムネイル・インデックスまで失敗0件。除外リストの557件はすべて一致。[結果](../deploy/aws/README.md#2026-12-06-の全件の取り込み)）
-- [ ] API経由の画像配信の性能を確認する
-- [ ] 完全削除（F-11）を実装し、テスト用の写真で確認する
+- [x] API経由の画像配信の性能を確認する（2026-12-06: 合成画像で、サムネイル約45ms、プレビュー約55ms、サムネイル30枚を6並列で約0.24秒、原本 2.4MB で約2.2秒。[結果](../deploy/aws/README.md#2026-12-06-の-phase-1-の残りの確認)）
+- [x] 完全削除（F-11）を実装し、テスト用の写真で確認する（2026-12-06: `vsl-import purge` で、合成画像とテストの写真8枚の行が消え、S3 の3つのキーが 404 になり、除外リストに追加された）
 - [x] iPhone・MacからTailscale経由で検索できる（2026-12-05: Mac・iPhone の Safari から `https://vsl-cpu.<tailnet名>.ts.net` を開けた。Mac では検索の API の応答も確認。写真を入れた後の検索結果は、インデックス作成の後に確かめる）
-- [ ] iOS SafariからのアップロードでのHEIC変換・位置情報の扱いを確認
+- [x] iOS SafariからのアップロードでのHEIC変換・位置情報の扱いを確認（2026-12-06: 既定では JPEG に変換され、位置情報が外れる。写真を選ぶ画面の「オプション」で位置情報をオン、フォーマットを「現在のフォーマット」にすると、HEIC のまま位置情報付きで届く）
 
 **完了条件**: 要件 F-01〜F-11 とN-11を満たし、普段使いできる。
 
