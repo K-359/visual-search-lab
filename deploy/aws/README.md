@@ -146,6 +146,7 @@ caffeinate -is uv run vsl-import upload /Volumes/VSL/iphone-export \
 
 - GPU機を2台にしたのは、キューが `FOR UPDATE SKIP LOCKED` で写真を取り合わないため。オンデマンドの G 系の上限は 8 vCPU で、xlarge（4 vCPU）2台がちょうど収まる
 - 写真の中身は開いていない。確かめたのは件数・速さ・検索の応答時間だけ
+- この後、indexer の原本の取得・デコードを複数のスレッド（`--load-threads`、既定は vCPU 数）で並列にし、次のバッチの読み込みを Embedding と重ねるようにした。GPU機ではまだ速さを測っていない
 
 ## 2026-12-05 の GPU機での初回のインデックス作成
 
