@@ -93,23 +93,9 @@ resource "aws_lambda_function_url" "start" {
   authorization_type = "NONE"
 }
 
-# 関数 URL を認証なしで呼べるようにする（トークンは Lambda の中で確かめる）。
-# 関数 URL からの呼び出しには、InvokeFunctionUrl と InvokeFunction の両方の許可が要る
-resource "aws_lambda_permission" "start_url" {
-  statement_id           = "AllowPublicFunctionUrl"
-  action                 = "lambda:InvokeFunctionUrl"
-  function_name          = aws_lambda_function.start.function_name
-  principal              = "*"
-  function_url_auth_type = "NONE"
-}
-
-resource "aws_lambda_permission" "start_invoke_via_url" {
-  statement_id             = "AllowInvokeViaFunctionUrl"
-  action                   = "lambda:InvokeFunction"
-  function_name            = aws_lambda_function.start.function_name
-  principal                = "*"
-  invoked_via_function_url = true
-}
+# 認証が NONE の関数 URL を作ると、AWS プロバイダーが公開の呼び出しの許可（lambda:InvokeFunctionUrl と、
+# 関数 URL 経由の lambda:InvokeFunction）を自動で付ける。aws_lambda_permission で同じものを足すと、
+# 同時に更新しようとして失敗する（2026-12-06）ので、ここでは足さない
 
 output "start_url" {
   description = "CPU機を起動する関数 URL（iOS ショートカットから POST し、X-VSL-Token ヘッダーにトークンを入れる）"
