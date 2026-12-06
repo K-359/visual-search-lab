@@ -48,8 +48,8 @@ Kubernetesのノード参加・離脱、taint / toleration、nodeSelector、NVID
 
 | 操作 | 方法 |
 |---|---|
-| CPUノードの起動 | iOSショートカット → Lambda（`StartInstances`のみ許可）。MacからはCLI |
-| CPUノードの停止 | アイドル30分で自動停止（判定方法は未決定: アプリのアクセスログ / CloudWatchメトリクス） |
+| CPUノードの起動 | iOSショートカット → Lambda の関数 URL（秘密のトークンをヘッダーで送る。`StartInstances`のみ許可。[ADR 0019](decisions/0019-start-lambda-and-idle-stop.md)）。MacからはCLI |
+| CPUノードの停止 | アイドル30分で自動停止。CPU機の systemd タイマーが5分ごとに、API のアクセスログ・GPU機の有無・処理の状態を見て判断する（[ADR 0019](decisions/0019-start-lambda-and-idle-stop.md)） |
 | GPUノードの作成・削除 | MVPでは手動（`make index` やGitHub Actionsの手動実行など）。Phase 4で未処理件数に応じた自動化を検討 |
 
 起動待ち時間の上限は設けない（要件 N-01）。
@@ -121,5 +121,3 @@ Kubernetesのノード参加・離脱、taint / toleration、nodeSelector、NVID
 ## 10. 未決定事項
 
 - 監視（ログ・メトリクス）の構成
-- 自動停止の判定方法
-- 起動用Lambdaの認証方式（[security.md](security.md)）

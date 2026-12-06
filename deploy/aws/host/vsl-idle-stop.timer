@@ -1,0 +1,10 @@
+# 5分ごとに、使われていないかを確かめる（ADR 0019）
+[Unit]
+Description=VSL: check idleness every 5 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=5min
+
+[Install]
+WantedBy=timers.target

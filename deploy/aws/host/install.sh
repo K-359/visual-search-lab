@@ -53,6 +53,12 @@ install -m 0644 host/vsl-backup.service host/vsl-backup.timer /etc/systemd/syste
 systemctl daemon-reload
 systemctl enable --now vsl-backup.timer
 
+echo "--- 4c. 使われていなければ止めるタイマー（ADR 0019）"
+install -m 0755 host/idle-stop.sh /usr/local/sbin/vsl-idle-stop
+install -m 0644 host/vsl-idle-stop.service host/vsl-idle-stop.timer /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now vsl-idle-stop.timer
+
 echo "--- 5. Tailscale で tailnet の中にだけ公開する"
 # Web 画面（HTTPS）と、GPU機の indexer が使う PostgreSQL・Qdrant（TCP の転送）
 tailscale serve --bg --https=443 http://127.0.0.1:8080 || echo "tailscale serve に失敗した。管理画面で HTTPS を有効にしてから実行し直す"

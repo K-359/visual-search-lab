@@ -6,3 +6,4 @@ backend.hcl
 crash.log
 override.tf
 *_override.tf
+.build/
