@@ -58,6 +58,13 @@ deploy.sh ── SSM Run Command ───────────────�
    ```bash
    deploy/aws/upload-model.sh
    ```
+7. CPU機を起動する Lambda のトークンを作り、SSM に置いて、クリップボードに写す（画面には出さない）。iPhone のショートカットに貼る（[起動と停止](#起動と停止)）
+
+   ```bash
+   T="$(openssl rand -hex 32)" && aws ssm put-parameter --profile vsl --name /vsl/start/token --type SecureString --value "$T" && printf %s "$T" | pbcopy; unset T
+   ```
+
+   貼り終えたら、Mac のクリップボードを空にする（`pbcopy < /dev/null`）。作り直すときは `--overwrite` を付けて同じように実行し、ショートカットも貼り直す
 
 ## デプロイ
 
@@ -84,6 +91,26 @@ aws ec2 start-instances --profile vsl --instance-ids "$(terraform -chdir=deploy/
 ```bash
 deploy/aws/deploy.sh <リビジョン>
 ```
+
+## 起動と停止
+
+[ADR 0019](../../docs/decisions/0019-start-lambda-and-idle-stop.md)。
+
+- **起動**: iPhone のショートカットから Lambda の関数 URL を呼ぶ。Mac からは CLI（`aws ec2 start-instances`）、どちらも使えないときは AWS コンソールのアプリ（「停止」を押す。「終了」は削除なので押さない）
+- **停止**: CPU機が5分ごとに確かめ、起動から30分以上たち、API へのアクセスが30分なく、GPU機がオンラインでなく、未処理のサムネイルがなく、バックアップ中でなければ、自分で止まる。判断の記録は `journalctl -u vsl-idle-stop`
+  - 作業のために止めたくないときは、CPU機で `sudo touch /run/vsl-keep-awake`（再起動すると消える）
+  - 今止まるかどうかだけ見るときは `sudo vsl-idle-stop --dry-run`
+
+### iPhone のショートカット
+
+関数 URL は `terraform -chdir=deploy/terraform/main output -raw start_url` で表示する（トークンがないと起動できないので、URL 自体は秘密ではない）。
+
+1. 「URL の内容を取得」: URL に関数 URL、方法は **POST**、ヘッダーに `X-VSL-Token` と、初回に作ったトークン
+2. 「結果を表示」（「起動を始めました」「もう動いています」などが出る）
+3. 「待機」: 150秒
+4. 「URL を開く」: `https://vsl-cpu.<tailnet名>.ts.net`
+
+トークンはショートカットの中に保存される。iPhone をなくしたら、トークンを作り直す（初回の手順7を `--overwrite` 付きで実行する）。
 
 ## インデックスを作る（GPU機）
 

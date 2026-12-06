@@ -1,0 +1,8 @@
+# 使われていなければ CPU機を止める（idle-stop.sh、ADR 0019）
+[Unit]
+Description=VSL: stop this instance when idle
+After=docker.service tailscaled.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vsl-idle-stop
