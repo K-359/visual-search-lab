@@ -34,6 +34,12 @@
   --glass-solid: rgb(255 255 255 / 0.96); /* すりガラスが使えない端末 */
 
   --font-body: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", system-ui, sans-serif;
+  /* 文字の大きさは nebou-ogori と同じ 1.25 比（2026-12-07 にユーザーの指摘で、ほかの大きさを使わない） */
+  --fs-xs: 0.68rem; /* タブの名前だけ */
+  --fs-sm: 0.8rem;
+  --fs-base: 1rem;
+  --fs-md: 1.25rem;
+  --fs-lg: 1.563rem;
   --r-group: 18px;
   --tabbar-h: 62px;
   --safe-t: env(safe-area-inset-top, 0px);
@@ -78,6 +84,9 @@ html { background: var(--paper); }
 body {
   margin: 0;
   font-family: var(--font-body);
+  font-size: var(--fs-base);
+  line-height: 1.7;
+  -webkit-font-smoothing: antialiased;
   color: var(--ink);
   background: var(--paper);
   -webkit-text-size-adjust: 100%;
@@ -137,8 +146,8 @@ button { cursor: pointer; }
 }
 /* ページのタイトル。nebou-ogori の .title と同じ大きさ（1.25 比の --fs-lg） */
 .page-head { padding: 8px 4px 16px; }
-.page-head h1 { margin: 0; font-size: 1.563rem; line-height: 1.3; font-weight: 800; letter-spacing: 0.01em; }
-.page-sub { margin: 2px 0 0; color: var(--ink-2); font-size: 0.9rem; }
+.page-head h1 { margin: 0; font-size: var(--fs-lg); line-height: 1.3; font-weight: 800; letter-spacing: 0.01em; }
+.page-sub { margin: 2px 0 0; color: var(--ink-2); font-size: var(--fs-sm); }
 
 /* ---------- タブバー ---------- */
 
@@ -181,8 +190,9 @@ button { cursor: pointer; }
   border: 0;
   background: none;
   color: var(--ink-2);
-  font-size: 0.68rem;
+  font-size: var(--fs-xs);
   font-weight: 600;
+  line-height: 1.3;
 }
 .tab .icon { width: 24px; height: 24px; transition: transform 0.15s; }
 .tab:active .icon { transform: scale(0.9); }
@@ -199,7 +209,8 @@ button { cursor: pointer; }
   padding: 10px 16px 12px;
   border-radius: 20px;
   box-shadow: var(--lg-edge), var(--lg-shadow);
-  font-size: 0.85rem;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
   z-index: 40;
 }
 .banner-row { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; }
@@ -234,16 +245,16 @@ button { cursor: pointer; }
   border: 0;
   background: none;
   outline: none;
-  font-size: 1.05rem; /* 16px 以上にして、iPhone で入力時に拡大されないようにする */
+  font-size: var(--fs-base); /* 16px 以上にして、iPhone で入力時に拡大されないようにする */
   color: var(--ink);
 }
 .searchbar input::placeholder { color: var(--ink-2); opacity: 0.8; }
 .searchbar input::-webkit-search-cancel-button { display: none; }
 .searchbar:focus-within { color: var(--accent); }
 
-.note { margin: 0 4px 10px; color: var(--ink-2); font-size: 0.85rem; }
-.error { margin: 0 4px 10px; color: var(--danger); font-size: 0.9rem; }
-.empty { margin: 48px 12px; color: var(--ink-2); line-height: 1.8; text-align: center; }
+.note { margin: 0 4px 10px; color: var(--ink-2); font-size: var(--fs-sm); }
+.error { margin: 0 4px 10px; color: var(--danger); font-weight: 600; }
+.empty { margin: 48px 12px; color: var(--ink-2); text-align: center; }
 
 .spinner {
   width: 18px;
@@ -278,12 +289,13 @@ button { cursor: pointer; }
 }
 .cell img { width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity 0.15s; }
 .cell:active img { opacity: 0.7; }
-.placeholder { font-size: 0.75rem; color: var(--ink-2); }
+.placeholder { font-size: var(--fs-sm); color: var(--ink-2); }
 .sentinel { display: grid; place-items: center; height: 64px; }
 
 /* ---------- まとまり（設定アプリのような一覧） ---------- */
 
-.group-label { margin: 22px 16px 6px; color: var(--ink-2); font-size: 0.8rem; font-weight: 600; }
+/* まとまりの見出し（nebou-ogori の .section h2 と同じ） */
+.group-label { margin: 32px 4px 10px; font-size: 1.06rem; font-weight: 800; }
 .group {
   margin: 0 0 12px;
   padding: 0 16px;
@@ -293,22 +305,22 @@ button { cursor: pointer; }
 }
 .group.plain { padding: 0 16px; }
 .group-head { margin: 0; padding: 14px 0 4px; font-weight: 700; }
-.group-foot { margin: 0; padding: 4px 0 14px; color: var(--ink-2); font-size: 0.85rem; line-height: 1.7; }
-.group-foot.outside { padding: 0 16px; }
-.steps { margin: 6px 0; padding-left: 1.4em; line-height: 1.9; }
+.group-foot { margin: 0; padding: 4px 0 14px; color: var(--ink-2); font-size: var(--fs-sm); }
+.group-foot.outside { padding: 8px 4px 0; }
+.steps { margin: 6px 0; padding-left: 1.4em; }
 .row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 48px;
-  padding: 8px 0;
+  min-height: 56px;
+  padding: 10px 0;
   border-bottom: 0.5px solid var(--separator);
 }
 .row:last-child { border-bottom: 0; }
 .row-value { color: var(--ink-2); font-variant-numeric: tabular-nums; text-align: right; }
 .row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 0; border: 0; background: none; text-align: left; }
-.row-sub { color: var(--ink-2); font-size: 0.8rem; overflow-wrap: anywhere; }
+.row-sub { color: var(--ink-2); font-size: var(--fs-sm); line-height: 1.5; overflow-wrap: anywhere; }
 .row-button { width: 100%; justify-content: center; border: 0; background: none; font-weight: 600; }
 .row-button:active { background: var(--press); }
 .row-button[aria-disabled="true"] { opacity: 0.45; }
@@ -321,13 +333,12 @@ button { cursor: pointer; }
   align-items: center;
   justify-content: center;
   gap: 8px;
-  height: 54px;
+  min-height: 50px;
   margin: 16px 0;
   border-radius: 999px;
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 700;
-  font-size: 1.05rem;
   box-shadow: inset 0 1.5px 0.5px rgb(255 255 255 / 0.35), 0 8px 20px rgb(15 110 86 / 0.28);
   transition: scale 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
 }
@@ -369,7 +380,7 @@ button { cursor: pointer; }
 }
 .viewer-top { top: calc(var(--safe-t) + 8px); }
 .viewer-bottom { bottom: calc(var(--safe-b) + 12px); justify-content: center; }
-.viewer-count { padding: 8px 14px; border-radius: 999px; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+.viewer-count { padding: 8px 14px; border-radius: 999px; font-size: var(--fs-sm); line-height: 1.5; font-variant-numeric: tabular-nums; }
 .viewer-stage {
   flex: 1;
   display: grid;
@@ -387,9 +398,10 @@ button { cursor: pointer; }
   max-width: min(80vw, 28rem);
   padding: 8px 18px;
   border-radius: 20px;
-  font-size: 0.85rem;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
   text-align: center;
 }
-.viewer-name { color: rgb(255 255 255 / 0.65); font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.viewer-name { color: rgb(255 255 255 / 0.65); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 /* 前後のボタンは、マウスで使うときだけ出す（iPhone はスワイプで移る） */
 @media (hover: none) { .wide-only { display: none; } }
