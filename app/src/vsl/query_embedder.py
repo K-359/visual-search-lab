@@ -9,7 +9,9 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import threading
+import time
 from contextlib import asynccontextmanager
 from dataclasses import asdict
 
@@ -22,13 +24,21 @@ from vsl import embedding
 from vsl.config import get_settings
 from vsl.worker import setup_logging
 
+log = logging.getLogger("vsl.query_embedder")
 state: dict = {}
 _lock = threading.Lock()  # モデルの推論は1件ずつ行う
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    state["embedder"] = embedding.make_embedder(get_settings())
+    embedder = embedding.make_embedder(get_settings())
+    # 起動してすぐに1回推論しておく。モデルの重みは使われたときにディスクから読まれ、
+    # 最初の推論には準備の時間もかかるため、しないと起動後の最初の検索が20秒ほどかかる。
+    # 終わるまで /healthz は ok にしない（deploy/aws/README.md の 2026-12-07 の計測）
+    t = time.perf_counter()
+    embedder.embed_texts(["ウォームアップ"])
+    log.info("ウォームアップが終わりました %.1fs", time.perf_counter() - t)
+    state["embedder"] = embedder
     yield
 
 

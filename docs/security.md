@@ -111,6 +111,7 @@ k3sには、EKSのIRSAやPod Identityのような、PodごとにIAMロールを�
 | CPU機の `api`・`thumbnailer` | CPU機のIAMロールを使う（IMDS経由）。写真用バケットの読み書きと削除マーカーの作成（`s3:DeleteObject`）。`s3:DeleteObjectVersion` は持たせない |
 | CPU機の `web`・`query-embedder`・PostgreSQL・Qdrant | **IMDSに届かないようにする**。AWSの権限を持たない。`query-embedder` のモデル重みは、デプロイ時にホストのボリュームへ置く |
 | GPU機の `indexer` | GPU機のIAMロールを使う。写真用バケットとモデル用バケットの読み取りだけ |
+| CPU機の `indexer` | **IMDSに届かないようにする**。AWSの権限を持たない。原本は `api` から受け取る（[ADR 0021](decisions/0021-cpu-indexer-for-weekly-uploads.md)）。PostgreSQL・Qdrant の接続情報は持つ |
 
 - IMDSのホップ制限は2にする。1のままだと、ブリッジネットワークのコンテナはIMDSに届かない
 - Phase 1では、CPU機のiptables（`DOCKER-USER` チェーン）で、`api`・`thumbnailer` 以外のコンテナから `169.254.169.254` への通信を遮断する。Composeで両者のIPアドレスを固定する

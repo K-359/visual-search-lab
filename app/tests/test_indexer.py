@@ -10,6 +10,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 
+import httpx
 import numpy as np
 import pytest
 from PIL import Image
@@ -83,7 +84,7 @@ def _objects(rows):
 def _run(fq, store, embedder, threads=4, stopper=None):
     stopper = stopper or SimpleNamespace(stopped=False)
     with ThreadPoolExecutor(threads) as pool:
-        ix = indexer.Indexer(None, store, embedder, None, "c", get_settings(), 16, pool, stopper)
+        ix = indexer.Indexer(None, indexer.from_storage(store), embedder, None, "c", get_settings(), 16, pool, stopper)
         while ix.step():
             pass
         ix.drain()
@@ -139,7 +140,7 @@ def test_stop_finishes_prefetched_batch_without_claiming_more(monkeypatch):
     fq.install(monkeypatch)
     stopper = SimpleNamespace(stopped=False)
     with ThreadPoolExecutor(2) as pool:
-        ix = indexer.Indexer(None, FakeStore(_objects(rows)), WidthEmbedder(), None, "c", get_settings(), 16, pool, stopper)
+        ix = indexer.Indexer(None, indexer.from_storage(FakeStore(_objects(rows))), WidthEmbedder(), None, "c", get_settings(), 16, pool, stopper)
         ix.step()  # 1つ目を登録し、2つ目を先読みしている
         stopper.stopped = True
         ix.drain()
@@ -174,3 +175,28 @@ def test_order_is_kept_with_any_thread_count(monkeypatch, threads):
     _run(fq, FakeStore(_objects(rows)), embedder, threads=threads)
 
     assert [w for call in embedder.calls for w in call] == [r["width"] for r in rows]
+
+
+def _fake_get(status: int, calls: list[str]):
+    def get(url, timeout):
+        calls.append(url)
+        return httpx.Response(status, content=b"original-bytes", request=httpx.Request("GET", url))
+    return get
+
+
+def test_from_api_fetches_original_by_id(monkeypatch):
+    calls: list[str] = []
+    monkeypatch.setattr(httpx, "get", _fake_get(200, calls))
+    row = _row(20)
+
+    assert indexer.from_api("http://api:8000/")(row) == b"original-bytes"
+    assert calls == [f"http://api:8000/api/images/{row['id']}/original"]
+
+
+def test_from_api_errors(monkeypatch):
+    monkeypatch.setattr(httpx, "get", _fake_get(404, []))
+    with pytest.raises(storage.ObjectNotFound):
+        indexer.from_api("http://api:8000")(_row(20))
+    monkeypatch.setattr(httpx, "get", _fake_get(503, []))
+    with pytest.raises(httpx.HTTPStatusError):
+        indexer.from_api("http://api:8000")(_row(20))

@@ -1,6 +1,10 @@
 """未処理の画像を Embedding にして Qdrant に登録する（thumbnailed → indexed）。
 
-GPU 機で、取り込みのときだけ動かす（ADR 0014）。Mac では MPS で動く。
+大量の取り込みは GPU 機で行う（ADR 0014）。週に100枚ほどの追加は CPU機で動かし続ける（ADR 0021）。
+Mac では MPS で動く。
+
+CPU機では原本を S3 からではなく api から受け取る（ORIGINALS_URL）。モデルのリポジトリのコードを実行する
+コンテナに、AWS の権限を渡さないため（ADR 0015、ADR 0021）。
 
 原本の取得とデコードは CPU で行い、GPU での Embedding より遅い（experiments/phase0b/README.md）。
 そこで複数のスレッドで並列に読み込み、さらに次のバッチの読み込みを今のバッチの Embedding と重ねる（先読み）。
@@ -15,30 +19,53 @@ import argparse
 import logging
 import os
 import time
+from collections.abc import Callable
 from concurrent.futures import Future, ThreadPoolExecutor
 
+import httpx
 from PIL import Image
 
 from vsl import db, embedding, queue, storage, vectors
 from vsl.config import Settings, get_settings
 from vsl.embedding import Embedder
-from vsl.storage import Storage
+from vsl.storage import ObjectNotFound, Storage
 from vsl.worker import Stopper, run_loop, setup_logging
 
 log = logging.getLogger("vsl.indexer")
 
 
-def load_original(store: Storage, row: dict, max_side: int) -> Image.Image:
+Fetch = Callable[[dict], bytes]  # images の行から原本のバイト列を返す（スレッドから呼ぶ）
+
+
+def from_storage(store: Storage) -> Fetch:
+    return lambda row: store.get_bytes(storage.original_key(row["sha256"]))
+
+
+def from_api(base_url: str) -> Fetch:
+    """api の /api/images/{id}/original から受け取る（CPU機。ADR 0021）。"""
+    base = base_url.rstrip("/")
+
+    def fetch(row: dict) -> bytes:
+        res = httpx.get(f"{base}/api/images/{row['id']}/original", timeout=120)
+        if res.status_code == 404:
+            raise ObjectNotFound(str(row["id"]))
+        res.raise_for_status()
+        return res.content
+
+    return fetch
+
+
+def load_original(fetch: Fetch, row: dict, max_side: int) -> Image.Image:
     """原本を取得してデコードする（スレッドで動かす。DB には触れない）。"""
-    return embedding.load_image(store.get_bytes(storage.original_key(row["sha256"])), max_side)
+    return embedding.load_image(fetch(row), max_side)
 
 
 class Indexer:
     """1バッチずつ借りて登録する。読み込みは pool のスレッドで行い、DB・Qdrant にはメインスレッドだけが触れる。"""
 
-    def __init__(self, conn, store: Storage, embedder: Embedder, qc, collection: str,
+    def __init__(self, conn, fetch: Fetch, embedder: Embedder, qc, collection: str,
                  settings: Settings, batch: int, pool: ThreadPoolExecutor, stopper) -> None:
-        self.conn, self.store, self.embedder = conn, store, embedder
+        self.conn, self.fetch, self.embedder = conn, fetch, embedder
         self.qc, self.collection, self.settings = qc, collection, settings
         self.batch, self.pool, self.stopper = batch, pool, stopper
         self.pending: list[tuple[dict, Future[Image.Image]]] = []  # 先読みしているバッチ
@@ -46,7 +73,7 @@ class Indexer:
 
     def _claim_and_load(self) -> list[tuple[dict, Future[Image.Image]]]:
         rows = queue.claim(self.conn, "index", self.batch, self.settings.lease_seconds)
-        return [(r, self.pool.submit(load_original, self.store, r, self.settings.max_side)) for r in rows]
+        return [(r, self.pool.submit(load_original, self.fetch, r, self.settings.max_side)) for r in rows]
 
     def step(self) -> int:
         current, self.pending = self.pending or self._claim_and_load(), []
@@ -104,7 +131,7 @@ def main() -> None:
     args = ap.parse_args()
     setup_logging()
     settings = get_settings()
-    store = storage.get_storage()
+    fetch = from_api(settings.originals_url) if settings.originals_url else from_storage(storage.get_storage())
     stopper = Stopper()
 
     t0 = time.perf_counter()
@@ -113,11 +140,12 @@ def main() -> None:
     qc = vectors.client()
     collection = vectors.ensure_collection(qc, embedder.info)
     log.info("コレクション: %s（エイリアス images → %s）", collection, vectors.alias_target(qc))
-    log.info("バッチ %d 枚、読み込みのスレッド %d", args.batch, args.load_threads)
+    log.info("バッチ %d 枚、読み込みのスレッド %d、原本: %s", args.batch, args.load_threads,
+             "api" if settings.originals_url else settings.storage_backend)
 
     with db.connect() as conn, ThreadPoolExecutor(args.load_threads, thread_name_prefix="load") as pool:
         db.migrate(conn)
-        indexer = Indexer(conn, store, embedder, qc, collection, settings, args.batch, pool, stopper)
+        indexer = Indexer(conn, fetch, embedder, qc, collection, settings, args.batch, pool, stopper)
         run_loop(indexer.step, stopper, idle_sleep=10.0, exit_when_empty=args.exit_when_empty)
         indexer.drain()
     log.info("indexer を終了しました（%d 枚）", indexer.stats["images"])

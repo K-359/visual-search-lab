@@ -40,7 +40,7 @@ CPUノード・GPUノード ──VPCゲートウェイエンドポイント─�
 | `api` | CPUノード | FastAPI。アップロード、検索、メタデータ、処理状況、画像の配信 |
 | `query-embedder` | CPUノード | テキストクエリのEmbedding生成。モデルでメモリを数GB使うため `api` と分離 |
 | `thumbnailer` | CPUノード | サムネイル・プレビュー生成、EXIF抽出。インデックス前でも一覧表示できるようにする |
-| `indexer` | GPUノード | 未処理画像をバッチでEmbedding化し、Qdrantにupsert |
+| `indexer` | GPUノード（Phase 1 では、毎週の追加分は CPU機でも動かす。[ADR 0021](decisions/0021-cpu-indexer-for-weekly-uploads.md)） | 未処理画像をバッチでEmbedding化し、Qdrantにupsert |
 | `import-cli` | Mac | 初回一括取り込み。除外リストの写真を除き、ハッシュを事前照会して未登録分だけ `api` に送る。完全削除（`purge`）も行う |
 | `embedding`（共通ライブラリ） | ― | `query-embedder` と `indexer` で**前処理・instruction・モデル読み込みを完全に共通化**する |
 
