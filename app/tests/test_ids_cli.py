@@ -47,3 +47,13 @@ def test_read_jsonl_ignores_truncated_last_line(tmp_path: Path):
     p = tmp_path / "x.jsonl"
     p.write_text('{"sha256": "a"}\n{"sha2')
     assert cli.read_jsonl(p) == [{"sha256": "a"}]
+
+
+def test_file_times_uses_jst_and_oldest_copy():
+    rows = [
+        {"path": "/x/AAAA0001.JPEG", "sha256": "a" * 64, "mtime": 1735003689.0},  # 2024-12-24 10:28:09 JST
+        {"path": "/x/AAAA0001 1.JPEG", "sha256": "a" * 64, "mtime": 1735003689.0 + 3600},
+        {"path": "/x/IMG_0001.MOV", "sha256": "b" * 64, "mtime": 1.0},  # 写真でないものは送らない
+        {"path": "/x/IMG_0002.HEIC", "sha256": "c" * 64},  # 日時がない
+    ]
+    assert cli.file_times(rows) == {"a" * 64: "2024-12-24T10:28:09"}

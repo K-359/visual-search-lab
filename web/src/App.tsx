@@ -141,7 +141,7 @@ function SearchPage({ onOpen }: { onOpen: OnOpen }) {
   );
 }
 
-// 撮影日時の新しい順。撮影日時のない画像（アプリから保存した画像など）は、その後ろに並ぶ
+// 撮影日時、なければ写真アプリの日付、それもなければアップロードした日時の新しい順（API の order=taken）
 function PhotosPage({ onOpen }: { onOpen: OnOpen }) {
   const [images, setImages] = useState<Image[]>([]);
   const [next, setNext] = useState<Cursor | null>(null);

@@ -1,8 +1,8 @@
 """写真の一覧（「写真」のタブと「状況」のタブの失敗一覧）。
 
 並びは2つ。続きは、最後の行の並びの値を詰めたカーソル（文字列）で取る。
-- taken: 撮影日時の新しい順。撮影日時のない画像（アプリから保存した画像など。2026-12-07 時点で約1.6万枚）は、
-  その後ろにアップロードした日時の新しい順で並べる
+- taken: 写真アプリに近い日付の新しい順。EXIF の撮影日時、なければ写真アプリの日付（file_time。SSD に書き出した
+  ファイルの更新日時）、それもなければアップロードした日時（日本時間）で並べる
 - added: アップロードした日時の新しい順
 """
 
@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import base64
 import json
+from datetime import datetime
 from typing import Literal
 
 Order = Literal["taken", "added"]
@@ -17,9 +18,8 @@ Order = Literal["taken", "added"]
 # (式, 型) を左から順に比べる。最後の id で同じ値の行も1回ずつ取れる
 _ORDERS: dict[str, list[tuple[str, str]]] = {
     "taken": [
-        ("(taken_at IS NOT NULL)", "boolean"),
-        # taken_at は EXIF の現地時刻のまま（timestamp）。撮影日時のない行は created_at を日本時間にそろえる
-        ("COALESCE(taken_at, created_at AT TIME ZONE 'Asia/Tokyo')", "timestamp"),
+        # taken_at は EXIF の現地時刻のまま、file_time は日本時間（どちらも timestamp）。created_at は日本時間にそろえる
+        ("COALESCE(taken_at, file_time, created_at AT TIME ZONE 'Asia/Tokyo')", "timestamp"),
         ("id", "uuid"),
     ],
     "added": [("created_at", "timestamptz"), ("id", "uuid")],
@@ -31,8 +31,7 @@ class BadCursor(ValueError):
 
 
 def _encode(values: list) -> str:
-    raw = json.dumps([v.isoformat() if hasattr(v, "isoformat") else str(v).lower() if isinstance(v, bool) else str(v)
-                      for v in values])
+    raw = json.dumps([v.isoformat() if hasattr(v, "isoformat") else str(v) for v in values])
     return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
 
 
@@ -73,3 +72,14 @@ def page(conn, order: Order, limit: int, status: str | None = None,
         raise
     nxt = _encode([rows[-1][f"_k{i}"] for i in range(len(keys))]) if len(rows) == limit else None
     return rows, nxt
+
+
+def set_file_times(conn, items: list[tuple[str, datetime]]) -> list[str]:
+    """(sha256, 写真アプリの日付) を書き込む。登録されていない sha256 を返す。何度実行しても同じ結果になる。"""
+    missing = []
+    with conn.transaction():
+        for sha256, file_time in items:
+            cur = conn.execute("UPDATE images SET file_time = %s, updated_at = now() WHERE sha256 = %s", (file_time, sha256))
+            if cur.rowcount == 0:
+                missing.append(sha256)
+    return missing

@@ -42,15 +42,17 @@ def _walk(conn, order, limit, **kw):
             return seen
 
 
-def test_taken_order_puts_undated_last_by_upload_time(conn):
-    upload = datetime(2026, 12, 6, 6, 0, tzinfo=timezone.utc)
+def test_taken_order_falls_back_to_file_time_then_upload_time(conn):
+    upload = datetime(2026, 12, 6, 6, 0, tzinfo=timezone.utc)  # 日本時間 15:00
     _insert(conn, "old.heic", datetime(2020, 1, 1, 12, 0), upload)
     _insert(conn, "new.heic", datetime(2026, 12, 6, 14, 0), upload - timedelta(days=30))
-    _insert(conn, "saved_late.png", None, upload)  # 撮影日時がない画像は、撮影日時のある画像の後ろ
-    _insert(conn, "saved_early.png", None, upload - timedelta(hours=1))
+    _insert(conn, "saved_2024.jpeg", None, upload)
+    _insert(conn, "web_upload.jpeg", None, upload)  # 写真アプリの日付もない → アップロードした日時（15:00）
+    sha = conn.execute("SELECT sha256 FROM images WHERE original_name = 'saved_2024.jpeg'").fetchone()["sha256"]
+    assert listing.set_file_times(conn, [(sha, datetime(2024, 12, 24, 10, 28)), ("f" * 64, datetime(2024, 1, 1))]) == ["f" * 64]
 
     rows, nxt = listing.page(conn, "taken", 10)
-    assert _names(rows) == ["new.heic", "old.heic", "saved_late.png", "saved_early.png"]
+    assert _names(rows) == ["web_upload.jpeg", "new.heic", "saved_2024.jpeg", "old.heic"]
     assert nxt is None
 
     rows, _ = listing.page(conn, "added", 10)
@@ -64,9 +66,7 @@ def test_cursor_walks_all_rows_once_even_with_ties(conn, order, limit):
     for i in range(8):
         _insert(conn, f"{i}.jpg", same_time if i < 5 else None, datetime(2026, 12, 6, 3, 0, tzinfo=timezone.utc))
     seen = _walk(conn, order, limit)
-    assert sorted(seen) == sorted(f"{i}.jpg" for i in range(8))
-    if order == "taken":
-        assert set(seen[:5]) == {f"{i}.jpg" for i in range(5)}  # 撮影日時のある5枚が先
+    assert sorted(seen) == sorted(f"{i}.jpg" for i in range(8))  # taken では8枚とも 12:00（日本時間）で並ぶ
 
 
 def test_status_filter(conn):
@@ -77,7 +77,7 @@ def test_status_filter(conn):
     assert _names(rows) == ["a.jpg"]
 
 
-@pytest.mark.parametrize("cursor", ["%%%", "WyJ4Il0", listing._encode(["yes", "not-a-date", "x"])])
+@pytest.mark.parametrize("cursor", ["%%%", "WyJ4Il0", listing._encode(["not-a-date", "x"])])
 def test_bad_cursor(conn, cursor):
     with pytest.raises(listing.BadCursor):
         listing.page(conn, "taken", 10, cursor=cursor)

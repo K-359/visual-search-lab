@@ -15,6 +15,7 @@ import tempfile
 import time
 import uuid
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import quote
@@ -191,6 +192,26 @@ def list_images(
         except listing.BadCursor:
             raise HTTPException(400, "cursor が正しくありません") from None
     return {"images": [_image_out(r) for r in rows], "next": nxt}
+
+
+class FileTime(BaseModel):
+    sha256: str = Field(pattern="^[0-9a-f]{64}$")
+    file_time: datetime  # 写真アプリの日付（日本時間、時差なし）
+
+
+class FileTimes(BaseModel):
+    items: list[FileTime] = Field(min_length=1, max_length=1000)
+
+
+@app.post("/api/images/file-times")
+def set_file_times(body: FileTimes) -> dict:
+    """写真アプリの日付を書き込む（import-cli の file-times。「写真」のタブの並びに使う）。"""
+    if any(i.file_time.tzinfo is not None for i in body.items):
+        raise HTTPException(422, "file_time は時差なしの日本時間で送ってください")
+    with _conn() as conn:
+        missing = listing.set_file_times(conn, [(i.sha256, i.file_time) for i in body.items])
+    log.info("写真アプリの日付を書き込みました: %d 件（未登録 %d 件）", len(body.items) - len(missing), len(missing))
+    return {"updated": len(body.items) - len(missing), "missing": missing}
 
 
 @app.get("/api/images/{image_id}")
