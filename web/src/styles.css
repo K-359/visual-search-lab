@@ -7,7 +7,8 @@
 * { box-sizing: border-box; }
 body { margin: 0; }
 .app { max-width: 1200px; margin: 0 auto; padding: env(safe-area-inset-top) 12px 24px; }
-.tabs { position: sticky; top: 0; z-index: 2; display: flex; gap: 4px; padding: 8px 0; background: #fff; border-bottom: 1px solid #e5e5e5; }
+.header { position: sticky; top: 0; z-index: 2; background: #fff; border-bottom: 1px solid #e5e5e5; }
+.tabs { display: flex; gap: 4px; padding: 8px 0; }
 .tabs button { flex: 1; padding: 10px; border: 0; border-radius: 8px; background: #f2f2f7; font-size: 15px; }
 .tabs button.on { background: #1d1d1f; color: #fff; }
 main { padding-top: 12px; }
@@ -36,3 +37,8 @@ main { padding-top: 12px; }
 .viewer-meta button:disabled { opacity: 0.3; }
 .viewer-body { touch-action: pan-y pinch-zoom; }
 button.danger { border: 1px solid #ff453a; color: #ff453a; background: transparent; border-radius: 8px; padding: 8px 16px; }
+.banner { margin: 0 0 8px; padding: 8px 12px; border-radius: 10px; background: #e8f2ff; font-size: 14px; }
+.banner progress { width: 100%; height: 8px; margin: 6px 0 2px; }
+.banner.done { display: flex; gap: 8px; align-items: center; justify-content: space-between; background: #e7f6ec; }
+.banner.done button { border: 0; border-radius: 8px; padding: 6px 12px; background: #fff; }
+button.danger:disabled { opacity: 0.4; }

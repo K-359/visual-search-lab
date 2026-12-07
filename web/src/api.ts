@@ -17,6 +17,7 @@ export type Image = {
 };
 
 export type SearchResult = { results: Image[]; indexed: boolean; took_ms: number; embed_ms: number };
+export type Cursor = { before: string; before_id: string };
 export type Status = { counts: Record<Image["status"], number>; total: number };
 export type UploadResult = { name: string; result: "new" | "duplicate" | "error"; error?: string };
 
@@ -36,12 +37,17 @@ async function json<T>(res: Response): Promise<T> {
 export const api = {
   search: (q: string, limit = 60) =>
     fetch(`/api/search?${new URLSearchParams({ q, limit: String(limit) })}`).then((r) => json<SearchResult>(r)),
-  list: (params: { status?: string; before?: string; limit?: number } = {}) => {
+  // order=taken は撮影日時、added はアップロードした日時の新しい順。続きは next を cursor に渡す
+  list: (params: { status?: string; order?: "taken" | "added"; cursor?: Cursor | null; limit?: number } = {}) => {
     const p = new URLSearchParams();
     if (params.status) p.set("status", params.status);
-    if (params.before) p.set("before", params.before);
+    if (params.order) p.set("order", params.order);
+    if (params.cursor) {
+      p.set("before", params.cursor.before);
+      p.set("before_id", params.cursor.before_id);
+    }
     p.set("limit", String(params.limit ?? 60));
-    return fetch(`/api/images?${p}`).then((r) => json<{ images: Image[] }>(r));
+    return fetch(`/api/images?${p}`).then((r) => json<{ images: Image[]; next: Cursor | null }>(r));
   },
   status: () => fetch("/api/status").then((r) => json<Status>(r)),
   retry: (id: string) => fetch(`/api/images/${id}/retry`, { method: "POST" }).then((r) => json<Image>(r)),

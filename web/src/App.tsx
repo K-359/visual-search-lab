@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type Image, type Status, type UploadResult } from "./api";
+import { api, type Cursor, type Image, type UploadResult } from "./api";
+import { formatEta, useProcessing, type Processing } from "./processing";
 
-type Tab = "search" | "recent" | "upload" | "status";
+type Tab = "search" | "photos" | "upload" | "status";
 const TABS: [Tab, string][] = [
   ["search", "検索"],
-  ["recent", "最近"],
+  ["photos", "写真"],
   ["upload", "追加"],
   ["status", "状況"],
 ];
@@ -17,20 +18,24 @@ export default function App() {
   const [tab, setTab] = useState<Tab>("search");
   const [viewing, setViewing] = useState<Viewing | null>(null);
   const open: OnOpen = useCallback((images, index) => setViewing({ images, index }), []);
+  const processing = useProcessing();
   return (
     <div className="app">
-      <nav className="tabs">
-        {TABS.map(([t, label]) => (
-          <button key={t} className={t === tab ? "on" : ""} onClick={() => setTab(t)}>
-            {label}
-          </button>
-        ))}
-      </nav>
+      <header className="header">
+        <nav className="tabs">
+          {TABS.map(([t, label]) => (
+            <button key={t} className={t === tab ? "on" : ""} onClick={() => setTab(t)}>
+              {label}
+            </button>
+          ))}
+        </nav>
+        <ProcessingBanner p={processing} />
+      </header>
       <main>
         {tab === "search" && <SearchPage onOpen={open} />}
-        {tab === "recent" && <RecentPage onOpen={open} />}
-        {tab === "upload" && <UploadPage />}
-        {tab === "status" && <StatusPage onOpen={open} />}
+        {tab === "photos" && <PhotosPage onOpen={open} />}
+        {tab === "upload" && <UploadPage onUploaded={processing.refresh} />}
+        {tab === "status" && <StatusPage onOpen={open} processing={processing} />}
       </main>
       {viewing && (
         <Viewer
@@ -42,6 +47,34 @@ export default function App() {
       )}
     </div>
   );
+}
+
+// 写真の処理（サムネイル・インデックス）の進み具合。処理中はどのタブでも出す
+function ProcessingBanner({ p }: { p: Processing }) {
+  if (p.pending > 0) {
+    return (
+      <div className="banner">
+        <div>
+          写真を処理しています　残り {p.pending.toLocaleString()} 枚
+          {p.etaSec != null && `（あと${formatEta(p.etaSec)}）`}
+        </div>
+        <progress max={p.peak} value={Math.max(0, p.peak - p.pending)} />
+        <div className="muted">終わるまで検索に出ない写真があります。処理中はサーバーを停止できません。</div>
+      </div>
+    );
+  }
+  if (p.finished) {
+    return (
+      <div className="banner done">
+        <span>
+          処理が終わりました。追加した写真を検索できます
+          {p.finished.failed > 0 && `（${p.finished.failed} 枚は失敗しました。「状況」のタブで再試行できます）`}
+        </span>
+        <button onClick={p.dismiss}>閉じる</button>
+      </div>
+    );
+  }
+  return null;
 }
 
 function formatDate(iso: string | null) {
@@ -108,16 +141,17 @@ function SearchPage({ onOpen }: { onOpen: OnOpen }) {
   );
 }
 
-function RecentPage({ onOpen }: { onOpen: OnOpen }) {
+// 撮影日時の新しい順（撮影日時のない画像は、アップロードした日時で並べる）
+function PhotosPage({ onOpen }: { onOpen: OnOpen }) {
   const [images, setImages] = useState<Image[]>([]);
-  const [done, setDone] = useState(false);
+  const [next, setNext] = useState<Cursor | null>(null);
   const [error, setError] = useState("");
 
-  const load = useCallback(async (before?: string) => {
+  const load = useCallback(async (cursor?: Cursor) => {
     try {
-      const res = await api.list({ before });
-      setImages((prev) => (before ? [...prev, ...res.images] : res.images));
-      setDone(res.images.length === 0);
+      const res = await api.list({ order: "taken", cursor });
+      setImages((prev) => (cursor ? [...prev, ...res.images] : res.images));
+      setNext(res.next);
     } catch (err) {
       setError(String((err as Error).message));
     }
@@ -131,8 +165,8 @@ function RecentPage({ onOpen }: { onOpen: OnOpen }) {
     <section>
       {error && <p className="error">{error}</p>}
       <Grid images={images} onOpen={onOpen} />
-      {!done && images.length > 0 && (
-        <button className="more" onClick={() => load(images[images.length - 1].created_at)}>
+      {next && (
+        <button className="more" onClick={() => load(next)}>
           さらに表示
         </button>
       )}
@@ -140,7 +174,7 @@ function RecentPage({ onOpen }: { onOpen: OnOpen }) {
   );
 }
 
-function UploadPage() {
+function UploadPage({ onUploaded }: { onUploaded: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [results, setResults] = useState<UploadResult[]>([]);
@@ -160,6 +194,7 @@ function UploadPage() {
       }
       setProgress({ done: Math.min(i + 4, files.length), total: files.length });
       setResults([...all]);
+      onUploaded(); // 処理の進み具合を出し始める
     }
   };
 
@@ -199,20 +234,19 @@ const STATUS_LABELS: Record<string, string> = {
   failed: "失敗",
 };
 
-function StatusPage({ onOpen }: { onOpen: OnOpen }) {
-  const [status, setStatus] = useState<Status | null>(null);
+function StatusPage({ onOpen, processing }: { onOpen: OnOpen; processing: Processing }) {
+  const { status, pending, refresh } = processing;
   const [failed, setFailed] = useState<Image[]>([]);
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
+    refresh();
     try {
-      const [s, f] = await Promise.all([api.status(), api.list({ status: "failed", limit: 200 })]);
-      setStatus(s);
-      setFailed(f.images);
+      setFailed((await api.list({ status: "failed", limit: 200 })).images);
     } catch (err) {
       setError(String((err as Error).message));
     }
-  }, []);
+  }, [refresh]);
 
   useEffect(() => {
     load();
@@ -280,9 +314,11 @@ function StatusPage({ onOpen }: { onOpen: OnOpen }) {
       )}
       <h2>サーバー</h2>
       <p className="muted">使い終わったら停止できます。停止しなくても、30分使わなければ自動で止まります。</p>
-      <button className="danger" onClick={stop} disabled={stopping}>
+      {/* 処理中は CPU機も停止を断る（ADR 0021）。押す前に分かるようにする */}
+      <button className="danger" onClick={stop} disabled={stopping || pending > 0}>
         {stopping ? "確認中…" : "サーバーを停止"}
       </button>
+      {pending > 0 && <p className="muted">写真の処理中は停止できません（残り {pending.toLocaleString()} 枚）。</p>}
       {stopMessage && <p className="muted">{stopMessage}</p>}
     </section>
   );
