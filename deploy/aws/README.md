@@ -162,7 +162,7 @@ sudo docker exec vsl-postgres-1 psql -U vsl -d vsl -c "UPDATE images SET status 
 | Lambda のロール | ポリシーシミュレーターで、CPU機の `StartInstances` とトークンの読み取りだけが許可。ほかのインスタンスの起動、CPU機の停止・削除、`RunInstances`、`/vsl/cpu/*` と原本の読み取りは拒否 |
 | 自動停止の判断 | `--dry-run` で、起動から30分たっていない・API へのアクセスあり・`/run/vsl-keep-awake` ありは「使用中」、healthz だけなら「使われていない」 |
 | 自動停止 | 22:47 に起動し、最後の API へのアクセスは 22:50。23:20 は「直近30分にアクセスあり」で、23:27 に自分で止まった（EC2 の状態の理由は User initiated） |
-| iPhone のショートカット | 作成済み。起動の確認は未実施 |
+| iPhone のショートカット | 12-07 16:00 に実行し、「起動を始めました」と表示され、検索できた。CloudTrail には `vsl-start` のロールによる `StartInstances` が残った |
 
 - `terraform apply` の途中で、関数 URL の公開の許可を `aws_lambda_permission` でも足していたため、プロバイダーが自動で付ける許可と同時に更新しようとして 409 で失敗した。`aws_lambda_permission` を外した（f92b838）
 - GPU機がオンラインのとき・サムネイルの作成中の判断は、次に GPU機を動かすときに確かめる

@@ -63,7 +63,7 @@
 - [ ] Deployment / StatefulSet / Job / PVC / Service / Ingress
 - [ ] NVIDIA device plugin、taint / toleration によるGPUスケジューリング
 - [ ] Podごとの権限の分離（ノードのIAMロールを全Podで共有しない）
-- [ ] Lambdaによる起動、アイドル時の自動停止（2026-12-06: Phase 2 を待たずに Compose の構成で作った。自動停止は実機で動作し、30分使われなかった CPU機が自分で止まった。iPhone のショートカットからの起動は未確認。k3s に移るときに、使われているかの調べ方を置き換える。[ADR 0019](decisions/0019-start-lambda-and-idle-stop.md)）
+- [x] Lambdaによる起動、アイドル時の自動停止（2026-12-06: Phase 2 を待たずに Compose の構成で作った。自動停止は実機で動作し、30分使われなかった CPU機が自分で止まった。12-07 に iPhone のショートカットから起動し、検索できた。k3s に移るときに、使われているかの調べ方を置き換える。[ADR 0019](decisions/0019-start-lambda-and-idle-stop.md)）
 - [ ] 起動から検索可能になるまでの時間を測定
 
 ## Phase 3: 運用基盤
