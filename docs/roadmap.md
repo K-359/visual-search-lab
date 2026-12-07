@@ -65,6 +65,7 @@
 - [ ] Podごとの権限の分離（ノードのIAMロールを全Podで共有しない）
 - [x] Lambdaによる起動、アイドル時の自動停止（2026-12-06: Phase 2 を待たずに Compose の構成で作った。自動停止は実機で動作し、30分使われなかった CPU機が自分で止まった。12-07 に iPhone のショートカットから起動し、検索できた。k3s に移るときに、使われているかの調べ方を置き換える。[ADR 0019](decisions/0019-start-lambda-and-idle-stop.md)）
 - [ ] 起動から検索可能になるまでの時間を測定
+- [ ] 毎週の追加分を CPU機の indexer で処理する（2026-12-07 に CPU で 1枚約12秒と計測。[ADR 0021](decisions/0021-cpu-indexer-for-weekly-uploads.md)）
 
 ## Phase 3: 運用基盤
 
