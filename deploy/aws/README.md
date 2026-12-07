@@ -182,6 +182,7 @@ sudo docker exec vsl-postgres-1 psql -U vsl -d vsl -c "UPDATE images SET status 
 - `terraform apply` の途中で、関数 URL の公開の許可を `aws_lambda_permission` でも足していたため、プロバイダーが自動で付ける許可と同時に更新しようとして 409 で失敗した。`aws_lambda_permission` を外した（f92b838）
 - GPU機がオンラインのとき・サムネイルの作成中の判断は、次に GPU機を動かすときに確かめる
 - 確認の間隔は5〜6分（`OnUnitActiveSec` は前回の実行が終わってから数えるため）
+- ADR 0019 の「結果・影響」に、CPU機が固まったときに気づくための請求のアラートは「未設定 [要確認]」と書いたが、誤りだった。月$20 の予算 `monthly-total`（クレジットを除いて集計）が 2026-10-29 から設定されている（[aws-account.md](../../docs/setup/aws-account.md)。2026-12-07 に確認）
 
 ## 2026-12-06 の全件の取り込み
 

@@ -95,7 +95,7 @@ Kubernetesのノード参加・離脱、taint / toleration、nodeSelector、NVID
 
 - このプロジェクトで作るリソースには、すべて **`project=visual-search-lab`** を付ける
   - キーは小文字の `project` にする。nebou-ogori と揃えるため
-  - 請求設定で、コスト配分タグ `project` を後で有効にする
+  - 請求設定で、コスト配分タグ `project` を有効にする（2026-12-07 に確かめたら Active になっていた）
 - Terraformでは、プロバイダの `default_tags` で付ける。Terraformのコードを書き始めるとき、最初にこの設定を入れる
 
   ```hcl
