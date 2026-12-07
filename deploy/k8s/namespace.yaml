@@ -1,0 +1,5 @@
+# このアプリのものは、すべて vsl という Namespace に入れる
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vsl

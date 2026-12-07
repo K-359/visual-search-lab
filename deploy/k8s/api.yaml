@@ -1,0 +1,12 @@
+# api の Service。web の nginx が起動するときに「api」という名前を引くので、先に作っておく
+# （api の Deployment はあとで足す。それまでは振り分け先の Pod がなく、/api/ は 502 になる）
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: vsl
+spec:
+  selector: {app: api}
+  ports:
+    - port: 8000
+      targetPort: 8000
