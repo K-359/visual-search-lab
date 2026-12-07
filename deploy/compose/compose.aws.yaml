@@ -64,7 +64,8 @@ services:
   indexer:
     profiles: !override [ml]
     image: ${ML_IMAGE:?}
-    command: ["python", "-m", "vsl.indexer", "--load-threads", "2"]
+    # 4枚ずつ完了にして、画面の残りの枚数が細かく減るようにする（Embedding はもともと4枚ずつで、速さは変わらない）
+    command: ["python", "-m", "vsl.indexer", "--batch", "4", "--load-threads", "2"]
     environment:
       ORIGINALS_URL: http://api:8000
       QDRANT_API_KEY_FILE: /run/secrets/qdrant_api_key
