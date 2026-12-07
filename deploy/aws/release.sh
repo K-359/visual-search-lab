@@ -11,6 +11,7 @@ cd "$(git rev-parse --show-toplevel)"
 export AWS_PROFILE="${AWS_PROFILE:-vsl}" AWS_REGION=ap-northeast-1
 
 [ -z "$(git status --porcelain)" ] || { echo "コミットしていない変更がある"; exit 1; }
+docker info >/dev/null 2>&1 || { echo "Docker が動いていない（Docker Desktop を起動する）"; exit 1; }
 REV="$(git rev-parse --short=12 HEAD)"
 tf() { terraform -chdir=deploy/terraform/main output -raw "$1"; }
 REG="$(tf ecr_registry)"
@@ -52,6 +53,11 @@ image() {
 APP_IMAGE="$(image app app --target app)"
 ML_IMAGE="$(image ml app --target ml)"
 WEB_IMAGE="$(image web web)"
+# $(...) の中では set -e が効かない（macOS の bash 3.2 には inherit_errexit がない）ので、
+# ビルドに失敗してもここまで来る。ダイジェストのない配布物を置かないよう、ここで確かめる（2026-12-07）
+for ref in "$APP_IMAGE" "$ML_IMAGE" "$WEB_IMAGE"; do
+  [[ "$ref" == *@sha256:* ]] || { echo "イメージを作れなかった: $ref"; exit 1; }
+done
 
 mkdir -p "$work/bundle/host"
 cp deploy/compose/compose.yaml deploy/compose/compose.aws.yaml "$work/bundle/"
