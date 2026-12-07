@@ -4,6 +4,9 @@
     vsl-import upload /Volumes/VSL/iphone-export --api http://localhost:8080 \\
         --exclude /Volumes/VSL/exclude/exclude.jsonl
 
+写真アプリの日付（ファイルの更新日時）を送る（「写真」のタブの並びに使う。送るのは SHA-256 と日時だけ）:
+    vsl-import file-times /Volumes/VSL/iphone-export --api http://localhost:8080
+
 完全削除（除外リストにも追加する）:
     vsl-import purge <画像ID または SHA-256> ... --api http://localhost:8080 \\
         --exclude /Volumes/VSL/exclude/exclude.jsonl
@@ -20,6 +23,7 @@ import os
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -209,6 +213,42 @@ def cmd_purge(args: argparse.Namespace) -> None:
             print(f"{info['original_name']}: 削除し、除外リストに追加しました")
 
 
+# イメージキャプチャは、写真アプリの日付をファイルの更新日時にする（EXIF の撮影日時がある写真では、99.9% が2秒以内で一致した）
+JST = timezone(timedelta(hours=9))
+FILE_TIMES_BATCH = 500
+
+
+def file_times(cache_rows: list[dict]) -> dict[str, str]:
+    """ハッシュのキャッシュの行から、SHA-256 ごとの写真アプリの日付（日本時間、時差なし）を作る。同じ中身なら古い方。"""
+    out: dict[str, float] = {}
+    for r in cache_rows:
+        sha, mtime = r.get("sha256"), r.get("mtime")
+        if not sha or mtime is None or Path(r.get("path", "")).suffix.lower() not in IMAGE_EXTS:
+            continue
+        out[sha] = min(mtime, out.get(sha, mtime))
+    return {sha: datetime.fromtimestamp(m, JST).replace(tzinfo=None).isoformat() for sha, m in out.items()}
+
+
+def cmd_file_times(args: argparse.Namespace) -> None:
+    root = args.dir.resolve()
+    cache = args.hash_cache or root.with_name(root.name + ".vsl-hashes.jsonl")
+    if not cache.exists():
+        sys.exit(f"ハッシュのキャッシュが見つかりません: {cache}（upload を先に実行する）")
+    times = file_times(read_jsonl(cache))
+    items = [{"sha256": sha, "file_time": t} for sha, t in times.items()]
+    print(f"{len(items)} 件の日付を送ります")
+    updated, missing = 0, 0
+    with httpx.Client(base_url=args.api, timeout=120) as client:
+        for i in range(0, len(items), FILE_TIMES_BATCH):
+            res = client.post("/api/images/file-times", json={"items": items[i:i + FILE_TIMES_BATCH]})
+            res.raise_for_status()
+            body = res.json()
+            updated += body["updated"]
+            missing += len(body["missing"])
+            print(f"  {min(i + FILE_TIMES_BATCH, len(items))}/{len(items)}  書き込み {updated} / 未登録 {missing}")
+    print(f"終わりました（書き込み {updated} 件、未登録 {missing} 件。未登録は除外リストの写真など）")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     common = argparse.ArgumentParser(add_help=False)
@@ -223,6 +263,11 @@ def main() -> None:
     up.add_argument("--dry-run", action="store_true", help="件数を数えるだけで送らない")
     up.add_argument("--yes", action="store_true", help="確認せずに送る")
     up.set_defaults(func=cmd_upload)
+
+    ft = sub.add_parser("file-times", help="写真アプリの日付（ファイルの更新日時）を送る", parents=[common])
+    ft.add_argument("dir", type=Path)
+    ft.add_argument("--hash-cache", type=Path, help="SHA-256 のキャッシュ（既定はフォルダの隣）")
+    ft.set_defaults(func=cmd_file_times)
 
     pg = sub.add_parser("purge", help="写真を完全に削除し、除外リストに追加する", parents=[common])
     pg.add_argument("targets", nargs="+", help="画像ID または SHA-256")
