@@ -15,7 +15,6 @@ import tempfile
 import time
 import uuid
 from contextlib import asynccontextmanager
-from datetime import datetime
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import quote
@@ -183,12 +182,14 @@ def list_images(
     status: Annotated[str | None, Query(pattern="^(received|thumbnailed|indexed|failed)$")] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 60,
     order: Literal["taken", "added"] = "added",
-    before: datetime | None = None,
-    before_id: uuid.UUID | None = None,
+    cursor: Annotated[str | None, Query(max_length=500)] = None,
 ) -> dict:
-    """新しい順に返す（order=taken は撮影日時、added はアップロードした日時）。続きは next を渡して取る。"""
+    """新しい順に返す（order=taken は撮影日時、added はアップロードした日時）。続きは next を cursor に渡して取る。"""
     with _conn() as conn:
-        rows, nxt = listing.page(conn, order, limit, status, before, before_id)
+        try:
+            rows, nxt = listing.page(conn, order, limit, status, cursor)
+        except listing.BadCursor:
+            raise HTTPException(400, "cursor が正しくありません") from None
     return {"images": [_image_out(r) for r in rows], "next": nxt}
 
 
