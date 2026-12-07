@@ -177,6 +177,7 @@ sudo docker exec vsl-postgres-1 psql -U vsl -d vsl -c "UPDATE images SET status 
 | 自動停止の判断に使う値 | `vsl-indexer-1` は Running、インデックス待ちは0。「インデックスを作成中」で止まらないことは、待ちが残っている状態ではまだ確かめていない（4枚は1分で終わった） |
 | manifest | `application/manifest+json` で返るようになった |
 | 片付け | 合成画像4枚は `vsl-import purge` で消した（件数は 34,570 に戻った） |
+| iPhone からの重複 | SSD から取り込み済みの写真を iPhone の Safari から「現在のフォーマット」で上げると「重複」になった（SHA-256 が一致し、何も変わっていない）。フォーマットを選ばずに上げた2枚は JPEG に変換されて「新規」になり、CPU機の indexer で indexed になった。この2枚は `vsl-import purge` で消した（件数は 34,570 に戻った） |
 
 ## 2026-12-07 の CPU でのインデックス作成の計測
 
@@ -279,6 +280,7 @@ caffeinate -is uv run vsl-import upload /Volumes/VSL/iphone-export \
 - どちらも大きさ（4284×5712）は変わらない
 - 既定では変換のたびに中身が変わり、同じ写真を2回上げると SHA-256 が違う2件になった。Web から変換して上げた写真には、重複の判定（F-03）も除外リストも効かない。同じ写真を後で import-cli で取り込むと2件になる
 - iPhone から上げるときは、「オプション」で位置情報をオン、フォーマットを「現在のフォーマット」にする
+- 2026-12-07 に、SSD から取り込み済みの写真を「現在のフォーマット」で上げると「重複」になることを確かめた。SSD（イメージキャプチャ）から取り込んだものと1バイトも違わない
 
 ### 完全削除（F-11）
 
