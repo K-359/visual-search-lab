@@ -4,7 +4,7 @@
 
 Kubernetes / GPU推論 / ベクトル検索 / AWS / CI/CD / 運用 を、**自分が実際に使い続けるサービス**を題材に学ぶための個人プロジェクトです。
 
-> **現在のステータス: Phase 1（MVP）の実装中**。Mac の Docker Compose で、合成画像での取り込み・検索まで動く（[開発の手順](docs/setup/local-dev.md)）
+> **現在のステータス: 普段使い中（Phase 1 完了）**。AWS の CPU機で Docker Compose を動かし、iPhone から検索・写真の追加ができる。本番は Compose のまま運用し、Kubernetes は手元のクラスタで学ぶ（[ADR 0022](docs/decisions/0022-keep-compose-learn-kubernetes-locally.md)）
 
 ## コンセプト
 
@@ -16,11 +16,12 @@ Kubernetes / GPU推論 / ベクトル検索 / AWS / CI/CD / 運用 を、**自�
 ## 構成の概要
 
 ```
-[iPhone / Mac] ──Tailscale──▶ CPUノード（k3s server・使う時だけ起動）
+[iPhone / Mac] ──Tailscale──▶ CPU機（Docker Compose・使う時だけ起動）
                                 ├─ web (React SPA) / api (FastAPI)
                                 ├─ query-embedder (WeMM-Embedding-2B, CPU)
+                                ├─ indexer（毎週の追加分, CPU）
                                 ├─ Qdrant / PostgreSQL (EBS)
-                              GPUノード（k3s agent・インデックス時だけ作成→削除）
+                              GPU機（全件を作り直すときだけ作成→削除）
                                 └─ indexer (WeMM-Embedding-2B, GPU)
                               Amazon S3（原本・サムネイル・モデル重み・バックアップ）
 ```
@@ -33,7 +34,8 @@ Kubernetes / GPU推論 / ベクトル検索 / AWS / CI/CD / 運用 を、**自�
 |---|---|
 | `app/` | Python のサービス（api、thumbnailer、query-embedder、indexer、import-cli）と共通ライブラリ |
 | `web/` | React + Vite + TypeScript の画面 |
-| `deploy/compose/` | Phase 1 の Docker Compose |
+| `deploy/compose/` | Docker Compose（Mac の開発用と AWS の本番用） |
+| `deploy/aws/` | AWS へのリリース・デプロイの手順とスクリプト |
 | `experiments/phase0a/` | Phase 0a の検証用スクリプト |
 
 ## ドキュメント
@@ -43,7 +45,7 @@ Kubernetes / GPU推論 / ベクトル検索 / AWS / CI/CD / 運用 を、**自�
 | [docs/requirements.md](docs/requirements.md) | 機能要件・非機能要件・MVPスコープ |
 | [docs/architecture.md](docs/architecture.md) | コンポーネント・データフロー・状態遷移 |
 | [docs/tech-stack.md](docs/tech-stack.md) | 技術選定と採用理由 |
-| [docs/infrastructure.md](docs/infrastructure.md) | AWS / Kubernetesの構成・費用見積もり |
+| [docs/infrastructure.md](docs/infrastructure.md) | AWS の構成・費用見積もり |
 | [docs/security.md](docs/security.md) | セキュリティ方針・全件アップロード前のチェックリスト |
 | [docs/evaluation.md](docs/evaluation.md) | 検索品質の評価方針・評価セット |
 | [docs/roadmap.md](docs/roadmap.md) | Phase 0〜の開発計画 |

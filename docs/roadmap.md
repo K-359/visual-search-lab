@@ -57,18 +57,28 @@
 
 **完了条件**: 要件 F-01〜F-11 とN-11を満たし、普段使いできる。
 
-## Phase 2: k3sへ移行
+## Phase 2: Kubernetes を手元で学ぶ
 
-- [ ] CPUノード（k3s server）＋使い捨てGPUノード（k3s agent）の2ノード構成
-- [ ] Deployment / StatefulSet / Job / PVC / Service / Ingress
-- [ ] NVIDIA device plugin、taint / toleration によるGPUスケジューリング
-- [ ] Podごとの権限の分離（ノードのIAMロールを全Podで共有しない）
-- [x] Lambdaによる起動、アイドル時の自動停止（2026-12-06: Phase 2 を待たずに Compose の構成で作った。自動停止は実機で動作し、30分使われなかった CPU機が自分で止まった。12-07 に iPhone のショートカットから起動し、検索できた。k3s に移るときに、使われているかの調べ方を置き換える。[ADR 0019](decisions/0019-start-lambda-and-idle-stop.md)）
-- [ ] 起動から検索可能になるまでの時間を測定
+2026-12-07 に、本番は k3s に移さず Compose のまま運用し、Kubernetes は Mac の手元のクラスタで学ぶことにした（[ADR 0022](decisions/0022-keep-compose-learn-kubernetes-locally.md)）。本番の写真やデータは使わず、合成画像で試す。
+
+- [ ] 手元のクラスタ（kind か k3d）を作る
+- [ ] Deployment / StatefulSet / Job / PVC / Service / Ingress / Secret でこのアプリを動かし、合成画像で取り込みから検索まで通す
+- [ ] NetworkPolicy で、コンテナの通信を本番と同じ形に絞る（[ADR 0015](decisions/0015-container-imds-access.md)・[ADR 0021](decisions/0021-cpu-indexer-for-weekly-uploads.md)）
+- [ ] ローリングアップデート、ロールバック、Pod が落ちたときの自動復旧を試す
+- ~~CPUノード（k3s server）＋使い捨てGPUノード（k3s agent）の2ノード構成~~（やめた。ADR 0022）
+- ~~NVIDIA device plugin、taint / toleration によるGPUスケジューリング~~（やめた。Mac では試せない）
+- ~~Podごとの権限の分離~~（本番は Compose のまま、[ADR 0015](decisions/0015-container-imds-access.md) の通信制限で分けている）
+
+本番の Compose の構成で、先に済ませたもの:
+
+- [x] Lambdaによる起動、アイドル時の自動停止（2026-12-06: Phase 2 を待たずに Compose の構成で作った。自動停止は実機で動作し、30分使われなかった CPU機が自分で止まった。12-07 に iPhone のショートカットから起動し、検索できた。[ADR 0019](decisions/0019-start-lambda-and-idle-stop.md)）
 - [x] 毎週の追加分を CPU機の indexer で処理する（2026-12-07 に CPU で 1枚約12秒と計測し、作って実機で動かした。合成画像4枚が約1分で検索できた。[ADR 0021](decisions/0021-cpu-indexer-for-weekly-uploads.md)）
 
 ## Phase 3: 運用基盤
 
+本番の Compose の構成に対して進める。
+
+- [ ] 起動から検索可能になるまでの時間を測定
 - [ ] IaC（Terraform / OpenTofu）
 - [ ] CI/CD（GitHub Actions、マルチアーキテクチャのイメージビルド）
 - [ ] ログ・メトリクス・監視

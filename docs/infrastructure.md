@@ -11,15 +11,16 @@
 - セキュリティの方針と全件アップロード前のチェックリストは [security.md](security.md) を参照
 - 将来のEKS移行を妨げない
 
-## 2. ノード構成（Phase 2の目標）
+## 2. ノード構成
+
+本番は Docker Compose で動かし、k3s には移さない（[ADR 0022](decisions/0022-keep-compose-learn-kubernetes-locally.md)）。
 
 | ノード | ライフサイクル | 役割 | インスタンス候補 |
 |---|---|---|---|
-| CPUノード | 必要時に起動 / アイドル時に停止（EBSは保持） | k3s server、web、api、query-embedder、thumbnailer、Qdrant、PostgreSQL | **m7i.xlarge**（Intel、4 vCPU・16GB、$0.2604/時）。2026-12-04 に Phase 0b の実測で決定。query-embedder は bf16 で動かす（p95 271ms、メモリ約3.8GB）。m7g.xlarge（Graviton）もほぼ同じ速さで2割安いが、GPU機と同じ x86_64 にしてコンテナイメージを1種類にするため見送った（[結果](../experiments/phase0b/README.md)） |
-| GPUノード | インデックス作成時に作成 → 処理後に**削除**（使い捨て） | k3s agent、indexer | g6.xlarge（NVIDIA L4, 24GB）第一候補、g5.xlarge（A10G）予備。Spot候補。2026-12-04 時点で東京の g6・g5 は空きがなく、g4dn.xlarge（T4、$0.71/時、fp16）で計測した（3万枚で約4.4時間。[結果](../experiments/phase0b/README.md)） |
+| CPUノード | 必要時に起動 / アイドル時に停止（EBSは保持） | web、api、query-embedder、thumbnailer、indexer（毎週の追加分）、Qdrant、PostgreSQL | **m7i.xlarge**（Intel、4 vCPU・16GB、$0.2604/時）。2026-12-04 に Phase 0b の実測で決定。query-embedder は bf16 で動かす（p95 271ms、メモリ約3.8GB）。m7g.xlarge（Graviton）もほぼ同じ速さで2割安いが、GPU機と同じ x86_64 にしてコンテナイメージを1種類にするため見送った（[結果](../experiments/phase0b/README.md)） |
+| GPUノード | インデックス作成時に作成 → 処理後に**削除**（使い捨て） | indexer（全件を作り直すとき） | g6.xlarge（NVIDIA L4, 24GB）第一候補、g5.xlarge（A10G）予備。Spot候補。2026-12-04 時点で東京の g6・g5 は空きがなく、g4dn.xlarge（T4、$0.71/時、fp16）で計測した（3万枚で約4.4時間。[結果](../experiments/phase0b/README.md)） |
 
 GPUノードを使い捨てにすることで、GPUノードのEBS費用がかからず、Spotとも相性が良い。
-Kubernetesのノード参加・離脱、taint / toleration、nodeSelector、NVIDIA device plugin を学ぶ題材にもなる。
 
 ### 事前に必要な作業
 
@@ -31,7 +32,7 @@ Kubernetesのノード参加・離脱、taint / toleration、nodeSelector、NVID
 |---|---|---|
 | 原本・サムネイル・プレビュー | S3 | パブリックアクセス完全ブロック。API経由で配信し、オブジェクト操作はVPCエンドポイント経由に限定。バージョニングを有効にする |
 | モデル重み | S3（写真用とは別のバケット） | GPUノード起動時にS3から取得（コンテナイメージに焼き込まない）。写真は含まないので、VPC限定の対象にせず、Macから配置できるようにする |
-| PostgreSQL・Qdrant | EBS gp3（CPUノード） | k3sのPVC。EBSは暗号化する |
+| PostgreSQL・Qdrant | EBS gp3（CPUノード） | EBSは暗号化する |
 | バックアップ | S3（写真用バケットの `backups/postgres/`） | PostgreSQL のダンプだけ。CPU機の稼働中に6時間ごと、30日で消える。Qdrant は原本から作り直す（[ADR 0018](decisions/0018-backup-postgres-only.md)） |
 
 ## 4. ネットワーク・アクセス制御
@@ -42,7 +43,6 @@ Kubernetesのノード参加・離脱、taint / toleration、nodeSelector、NVID
 - セキュリティグループのインバウンドは原則すべて閉じる。アクセスはTailscale経由
 - パブリックIPv4は稼働中のみ自動割り当て（Elastic IPは使わない。パブリックIPv4は時間課金 [要確認]）
 - 例外として、起動用Lambdaのみ閉域網の外に置く。許可する操作はEC2の起動のみ
-- k3sのAPIサーバーも公開しない
 
 ## 5. 起動・停止
 
@@ -87,7 +87,6 @@ Kubernetesのノード参加・離脱、taint / toleration、nodeSelector、NVID
 - 各ホストは起動時に、自分のIAMロールで必要なパラメータだけを読む。ロールが読めるパラメータは、パス（例: `/vsl/cpu/*`、`/vsl/gpu/*`）で絞る
 - 読んだ値はホスト上のファイル（権限0600）に書き、Composeの `secrets` でコンテナに渡す。環境変数やユーザーデータには平文で書かない
 - 使い捨てのGPU機には、Tailscaleの**エフェメラル**な認証キーを使い、インスタンスを削除したらTailscaleからもノードが消えるようにする。認証キーには有効期限がある [要確認]
-- Phase 2では、起動時に読んだ値からk8sのSecretを作る（External Secrets Operatorなどは必要になったら検討）
 
 ## 9. タグ
 

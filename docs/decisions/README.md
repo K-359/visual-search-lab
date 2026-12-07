@@ -18,7 +18,7 @@
 | [0004](0004-tailscale-and-on-demand-start.md) | Tailscaleの閉域網でアクセスし、Lambdaで起動する | Accepted |
 | [0005](0005-frontend-react-spa.md) | フロントエンドはReact + Vite + TypeScriptのSPAにする | Accepted |
 | [0006](0006-initial-import-via-image-capture.md) | 初回取り込みはイメージキャプチャ経由でCLIから行う | Accepted |
-| [0007](0007-staged-rollout.md) | Phase 0 → Docker Compose → k3s の段階的に導入する | Accepted |
+| [0007](0007-staged-rollout.md) | Phase 0 → Docker Compose → k3s の段階的に導入する | Superseded by 0022 |
 | [0008](0008-evaluation-with-personal-photos.md) | 検索品質は個人の写真ライブラリで評価する | Accepted |
 | [0009](0009-container-registry-ecr.md) | コンテナレジストリにAmazon ECRを使う | Accepted |
 | [0010](0010-iac-terraform.md) | IaCにTerraformを使う | Accepted |
@@ -33,6 +33,7 @@
 | [0019](0019-start-lambda-and-idle-stop.md) | 起動は秘密のトークン付きの Lambda の関数 URL で受け、停止は CPU機が自分で判断する | Accepted |
 | [0020](0020-stop-from-web-ui.md) | Web 画面から CPU機を止めるときは、API が目印のファイルを置き、CPU機が判断して止まる | Accepted |
 | [0021](0021-cpu-indexer-for-weekly-uploads.md) | 毎週の追加分は CPU機の indexer で処理し、原本は api から受け取る | Accepted |
+| [0022](0022-keep-compose-learn-kubernetes-locally.md) | 本番は Docker Compose のまま運用し、Kubernetes は手元で学ぶ | Accepted |
 
 ## テンプレート
 
