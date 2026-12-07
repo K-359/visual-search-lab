@@ -1,0 +1,7 @@
+# 停止を頼まれたときの判断（idle-stop.sh --requested、ADR 0020）
+[Unit]
+Description=VSL: stop this instance on request from the web UI
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/vsl-idle-stop --requested

@@ -9,9 +9,14 @@ const TABS: [Tab, string][] = [
   ["status", "状況"],
 ];
 
+// 写真を開いたときの、前後に移れる一覧と、今の位置
+type Viewing = { images: Image[]; index: number };
+type OnOpen = (images: Image[], index: number) => void;
+
 export default function App() {
   const [tab, setTab] = useState<Tab>("search");
-  const [viewing, setViewing] = useState<Image | null>(null);
+  const [viewing, setViewing] = useState<Viewing | null>(null);
+  const open: OnOpen = useCallback((images, index) => setViewing({ images, index }), []);
   return (
     <div className="app">
       <nav className="tabs">
@@ -22,12 +27,19 @@ export default function App() {
         ))}
       </nav>
       <main>
-        {tab === "search" && <SearchPage onOpen={setViewing} />}
-        {tab === "recent" && <RecentPage onOpen={setViewing} />}
+        {tab === "search" && <SearchPage onOpen={open} />}
+        {tab === "recent" && <RecentPage onOpen={open} />}
         {tab === "upload" && <UploadPage />}
-        {tab === "status" && <StatusPage onOpen={setViewing} />}
+        {tab === "status" && <StatusPage onOpen={open} />}
       </main>
-      {viewing && <Viewer image={viewing} onClose={() => setViewing(null)} />}
+      {viewing && (
+        <Viewer
+          images={viewing.images}
+          index={viewing.index}
+          onMove={(index) => setViewing({ ...viewing, index })}
+          onClose={() => setViewing(null)}
+        />
+      )}
     </div>
   );
 }
@@ -37,11 +49,11 @@ function formatDate(iso: string | null) {
   return iso.slice(0, 16).replace("T", " ");
 }
 
-function Grid({ images, onOpen }: { images: Image[]; onOpen: (im: Image) => void }) {
+function Grid({ images, onOpen }: { images: Image[]; onOpen: OnOpen }) {
   return (
     <div className="grid">
-      {images.map((im) => (
-        <button key={im.id} className="cell" onClick={() => onOpen(im)} title={im.original_name}>
+      {images.map((im, i) => (
+        <button key={im.id} className="cell" onClick={() => onOpen(images, i)} title={im.original_name}>
           {im.thumbnail_url ? (
             <img src={im.thumbnail_url} loading="lazy" alt="" />
           ) : (
@@ -53,7 +65,7 @@ function Grid({ images, onOpen }: { images: Image[]; onOpen: (im: Image) => void
   );
 }
 
-function SearchPage({ onOpen }: { onOpen: (im: Image) => void }) {
+function SearchPage({ onOpen }: { onOpen: OnOpen }) {
   const [q, setQ] = useState("");
   const [results, setResults] = useState<Image[] | null>(null);
   const [info, setInfo] = useState("");
@@ -96,7 +108,7 @@ function SearchPage({ onOpen }: { onOpen: (im: Image) => void }) {
   );
 }
 
-function RecentPage({ onOpen }: { onOpen: (im: Image) => void }) {
+function RecentPage({ onOpen }: { onOpen: OnOpen }) {
   const [images, setImages] = useState<Image[]>([]);
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
@@ -187,7 +199,7 @@ const STATUS_LABELS: Record<string, string> = {
   failed: "失敗",
 };
 
-function StatusPage({ onOpen }: { onOpen: (im: Image) => void }) {
+function StatusPage({ onOpen }: { onOpen: OnOpen }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [failed, setFailed] = useState<Image[]>([]);
   const [error, setError] = useState("");
@@ -209,6 +221,21 @@ function StatusPage({ onOpen }: { onOpen: (im: Image) => void }) {
   const retry = async (id: string) => {
     await api.retry(id);
     load();
+  };
+
+  const [stopping, setStopping] = useState(false);
+  const [stopMessage, setStopMessage] = useState("");
+  const stop = async () => {
+    if (!confirm("サーバー（CPU機）を停止しますか？\n次に使うときは、iPhone のショートカットで起動します。")) return;
+    setStopping(true);
+    setStopMessage("");
+    try {
+      setStopMessage((await api.stop()).message);
+    } catch (err) {
+      setStopMessage(String((err as Error).message));
+    } finally {
+      setStopping(false);
+    }
   };
 
   return (
@@ -237,9 +264,9 @@ function StatusPage({ onOpen }: { onOpen: (im: Image) => void }) {
         <>
           <h2>失敗した画像</h2>
           <ul className="failed">
-            {failed.map((im) => (
+            {failed.map((im, i) => (
               <li key={im.id}>
-                <button className="link" onClick={() => onOpen(im)}>
+                <button className="link" onClick={() => onOpen(failed, i)}>
                   {im.original_name}
                 </button>
                 <span className="muted">
@@ -251,22 +278,92 @@ function StatusPage({ onOpen }: { onOpen: (im: Image) => void }) {
           </ul>
         </>
       )}
+      <h2>サーバー</h2>
+      <p className="muted">使い終わったら停止できます。停止しなくても、30分使わなければ自動で止まります。</p>
+      <button className="danger" onClick={stop} disabled={stopping}>
+        {stopping ? "確認中…" : "サーバーを停止"}
+      </button>
+      {stopMessage && <p className="muted">{stopMessage}</p>}
     </section>
   );
 }
 
-function Viewer({ image, onClose }: { image: Image; onClose: () => void }) {
+function Viewer({
+  images,
+  index,
+  onMove,
+  onClose,
+}: {
+  images: Image[];
+  index: number;
+  onMove: (index: number) => void;
+  onClose: () => void;
+}) {
+  const image = images[index];
+  const go = useCallback(
+    (step: number) => {
+      const next = index + step;
+      if (next >= 0 && next < images.length) onMove(next);
+    },
+    [index, images.length, onMove],
+  );
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+      if (e.key === "ArrowLeft") go(-1);
+      if (e.key === "ArrowRight") go(1);
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  }, [onClose, go]);
+
+  // 前後のプレビューを先に読んでおき、スワイプしたらすぐ出るようにする
+  useEffect(() => {
+    for (const im of [images[index - 1], images[index + 1]]) {
+      if (im?.preview_url) new window.Image().src = im.preview_url;
+    }
+  }, [images, index]);
+
+  // 横に50px以上、縦の動きより大きくスワイプしたら前後に移る
+  const touch = useRef<{ x: number; y: number } | null>(null);
+  const onTouchStart = (e: React.TouchEvent) => {
+    const t = e.touches[0];
+    touch.current = { x: t.clientX, y: t.clientY };
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const start = touch.current;
+    touch.current = null;
+    if (!start || e.touches.length > 0) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - start.x;
+    const dy = t.clientY - start.y;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(dx < 0 ? 1 : -1);
+  };
 
   return (
     <div className="viewer" onClick={onClose}>
-      <div className="viewer-body" onClick={(e) => e.stopPropagation()}>
-        {image.preview_url ? <img src={image.preview_url} alt="" /> : <p>プレビューはまだありません</p>}
+      <div
+        className="viewer-body"
+        onClick={(e) => e.stopPropagation()}
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
+      >
+        {image.preview_url ? (
+          <img key={image.id} src={image.preview_url} alt="" />
+        ) : (
+          <p>プレビューはまだありません</p>
+        )}
         <div className="viewer-meta">
+          <button onClick={() => go(-1)} disabled={index === 0} aria-label="前の写真">
+            ‹
+          </button>
+          <span className="muted">
+            {index + 1} / {images.length}
+          </span>
+          <button onClick={() => go(1)} disabled={index === images.length - 1} aria-label="次の写真">
+            ›
+          </button>
           <span>{image.original_name}</span>
           <span>{formatDate(image.taken_at)}</span>
           {image.score !== undefined && <span className="muted">score {image.score}</span>}

@@ -27,9 +27,12 @@ services:
   api:
     build: !reset null
     image: ${APP_IMAGE:?}
-    environment: *aws-env
+    environment:
+      <<: *aws-env
+      CONTROL_DIR: /control # Web 画面から CPU機を止めるための目印を置く（ADR 0020）
     secrets: [postgres_password, qdrant_api_key]
-    volumes: !reset []
+    # /run/vsl-control は systemd-tmpfiles が起動のたびに作る（host/vsl-control.conf）
+    volumes: !override ["/run/vsl-control:/control"]
     networks:
       default:
         ipv4_address: 172.30.0.10

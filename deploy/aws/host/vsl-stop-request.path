@@ -1,0 +1,9 @@
+# Web 画面から停止を頼まれたら（api が目印を置いたら）、止めるかどうかを判断する（ADR 0020）
+[Unit]
+Description=VSL: watch for stop requests from the web UI
+
+[Path]
+PathExists=/run/vsl-control/stop-requested
+
+[Install]
+WantedBy=paths.target

@@ -33,3 +33,6 @@ main { padding-top: 12px; }
 .viewer-meta { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 8px; color: #fff; font-size: 13px; }
 .viewer-meta a { color: #64d2ff; }
 .viewer-meta button { border: 0; border-radius: 8px; padding: 6px 12px; }
+.viewer-meta button:disabled { opacity: 0.3; }
+.viewer-body { touch-action: pan-y pinch-zoom; }
+button.danger { border: 1px solid #ff453a; color: #ff453a; background: transparent; border-radius: 8px; padding: 8px 16px; }

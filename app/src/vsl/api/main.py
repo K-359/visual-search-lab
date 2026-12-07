@@ -25,7 +25,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFi
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from vsl import db, embedding, ids, queue, storage, vectors
+from vsl import control, db, embedding, ids, queue, storage, vectors
 from vsl.config import get_settings
 from vsl.worker import setup_logging
 
@@ -275,6 +275,17 @@ def delete(image_id: uuid.UUID) -> dict:
             state["storage"].delete(key)
         conn.execute("DELETE FROM images WHERE id = %s", (image_id,))
     return {"id": str(image_id), "sha256": row["sha256"]}
+
+
+@app.post("/api/system/stop")
+def stop_server() -> dict:
+    """CPU機を止めるよう頼む（ADR 0020）。止めるかどうかは CPU機が決める。"""
+    control_dir = get_settings().control_dir
+    if control_dir is None or not control_dir.is_dir():
+        raise HTTPException(503, "この環境では、画面から停止できません")
+    stopping, message = control.request_stop(control_dir)
+    log.info("停止の依頼: %s", {True: "停止する", False: "停止しない", None: "返事なし"}[stopping])
+    return {"stopping": stopping, "message": message}
 
 
 # --- 検索 ---------------------------------------------------------------------

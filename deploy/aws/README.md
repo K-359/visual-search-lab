@@ -100,6 +100,7 @@ deploy/aws/deploy.sh <リビジョン>
 - **停止**: CPU機が5分ごとに確かめ、起動から30分以上たち、API へのアクセスが30分なく、GPU機がオンラインでなく、未処理のサムネイルがなく、バックアップ中でなければ、自分で止まる。判断の記録は `journalctl -u vsl-idle-stop`
   - 作業のために止めたくないときは、CPU機で `sudo touch /run/vsl-keep-awake`（再起動すると消える）
   - 今止まるかどうかだけ見るときは `sudo vsl-idle-stop --dry-run`
+- **Web 画面からの停止**: 「状況」のタブの「サーバーを停止」。api が `/run/vsl-control/stop-requested` を置き、CPU機の `vsl-stop-request.path` が `vsl-idle-stop --requested` を動かす。GPU機のインデックス作成中、バックアップ中、`/run/vsl-keep-awake` があるときは止めず、理由を画面に出す（[ADR 0020](../../docs/decisions/0020-stop-from-web-ui.md)）
 
 ### iPhone のショートカット
 
