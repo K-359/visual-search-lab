@@ -1,9 +1,24 @@
 {
-  "name": "Visual Search Lab",
-  "short_name": "写真検索",
+  "name": "Seek",
+  "short_name": "Seek",
+  "description": "自分の写真を言葉で探す（Visual Search Lab）",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#ffffff",
-  "lang": "ja"
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
 }
