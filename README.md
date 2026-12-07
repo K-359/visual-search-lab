@@ -35,6 +35,7 @@ Kubernetes / GPU推論 / ベクトル検索 / AWS / CI/CD / 運用 を、**自�
 | `app/` | Python のサービス（api、thumbnailer、query-embedder、indexer、import-cli）と共通ライブラリ |
 | `web/` | React + Vite + TypeScript の画面 |
 | `deploy/compose/` | Docker Compose（Mac の開発用と AWS の本番用） |
+| `deploy/k8s/` | 手元の Kubernetes（kind）で学ぶためのマニフェスト。本番では使わない |
 | `deploy/aws/` | AWS へのリリース・デプロイの手順とスクリプト |
 | `experiments/phase0a/` | Phase 0a の検証用スクリプト |
 

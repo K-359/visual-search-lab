@@ -1,0 +1,8 @@
+# 手元で Kubernetes を学ぶためのクラスタ（ADR 0022）。本番とは関係しない
+# 作る:   kind create cluster --config deploy/k8s/kind.yaml
+# 消す:   kind delete cluster --name vsl
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: vsl
+nodes:
+  - role: control-plane

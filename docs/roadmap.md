@@ -61,7 +61,7 @@
 
 2026-12-07 に、本番は k3s に移さず Compose のまま運用し、Kubernetes は Mac の手元のクラスタで学ぶことにした（[ADR 0022](decisions/0022-keep-compose-learn-kubernetes-locally.md)）。本番の写真やデータは使わず、合成画像で試す。
 
-- [ ] 手元のクラスタ（kind か k3d）を作る
+- [x] 手元のクラスタ（kind か k3d）を作る（2026-12-08: kind にした。web を Deployment と Service で動かした。[deploy/k8s](../deploy/k8s/README.md)）
 - [ ] Deployment / StatefulSet / Job / PVC / Service / Ingress / Secret でこのアプリを動かし、合成画像で取り込みから検索まで通す
 - [ ] NetworkPolicy で、コンテナの通信を本番と同じ形に絞る（[ADR 0015](decisions/0015-container-imds-access.md)・[ADR 0021](decisions/0021-cpu-indexer-for-weekly-uploads.md)）
 - [ ] ローリングアップデート、ロールバック、Pod が落ちたときの自動復旧を試す

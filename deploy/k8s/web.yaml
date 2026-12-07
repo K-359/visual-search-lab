@@ -1,0 +1,44 @@
+# web: React の画面を nginx で返し、/api/ を api に転送する
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: vsl
+spec:
+  replicas: 2                      # 同じ Pod を2つ動かす
+  selector:
+    matchLabels: {app: web}        # この Deployment が面倒を見る Pod の目印
+  template:                        # ここから下が、作る Pod のひな形
+    metadata:
+      labels: {app: web}
+    spec:
+      containers:
+        - name: web
+          image: vsl-web:dev       # kind load docker-image で渡したイメージ
+          ports:
+            - containerPort: 8080
+          securityContext:
+            runAsNonRoot: true     # root で動こうとしたら起動させない
+            runAsUser: 101         # イメージの USER nginx は名前なので、番号で指定する（名前だと root でないか確かめられない）
+            allowPrivilegeEscalation: false
+          readinessProbe:          # 応答できるようになるまで、Service から外しておく
+            httpGet: {path: /, port: 8080}
+            periodSeconds: 5
+          livenessProbe:           # 応答しなくなったら、コンテナを作り直す
+            httpGet: {path: /, port: 8080}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 50m, memory: 32Mi}   # 置き場所を決めるときの目安
+            limits: {memory: 128Mi}              # これを超えたら強制終了
+---
+# web の Pod たちに、1つの決まった名前と IP を付ける。中では web.vsl.svc.cluster.local で引ける
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: vsl
+spec:
+  selector: {app: web}             # この目印の付いた Pod に振り分ける
+  ports:
+    - port: 80                     # Service で受けるポート
+      targetPort: 8080             # Pod に渡すポート
