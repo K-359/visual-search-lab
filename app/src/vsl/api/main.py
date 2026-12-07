@@ -17,7 +17,7 @@ import uuid
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from urllib.parse import quote
 
 import httpx
@@ -25,7 +25,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFi
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from vsl import control, db, embedding, ids, queue, storage, vectors
+from vsl import control, db, embedding, ids, listing, queue, storage, vectors
 from vsl.config import get_settings
 from vsl.worker import setup_logging
 
@@ -182,22 +182,14 @@ def check(req: CheckRequest) -> dict:
 def list_images(
     status: Annotated[str | None, Query(pattern="^(received|thumbnailed|indexed|failed)$")] = None,
     limit: Annotated[int, Query(ge=1, le=200)] = 60,
+    order: Literal["taken", "added"] = "added",
     before: datetime | None = None,
+    before_id: uuid.UUID | None = None,
 ) -> dict:
-    """新しい順に返す。続きは、最後の created_at を before に渡して取る。"""
-    where, params = ["true"], []
-    if status:
-        where.append("status = %s")
-        params.append(status)
-    if before:
-        where.append("created_at < %s")
-        params.append(before)
+    """新しい順に返す（order=taken は撮影日時、added はアップロードした日時）。続きは next を渡して取る。"""
     with _conn() as conn:
-        rows = conn.execute(
-            f"SELECT * FROM images WHERE {' AND '.join(where)} ORDER BY created_at DESC LIMIT %s",
-            (*params, limit),
-        ).fetchall()
-    return {"images": [_image_out(r) for r in rows]}
+        rows, nxt = listing.page(conn, order, limit, status, before, before_id)
+    return {"images": [_image_out(r) for r in rows], "next": nxt}
 
 
 @app.get("/api/images/{image_id}")
