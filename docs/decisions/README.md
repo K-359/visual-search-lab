@@ -31,6 +31,7 @@
 | [0017](0017-embedding-model-wemm-2b.md) | EmbeddingモデルをWeMM-Embedding-2Bに変更する | Accepted |
 | [0018](0018-backup-postgres-only.md) | PostgreSQL だけを写真用バケットにバックアップし、Qdrant は作り直す | Accepted |
 | [0019](0019-start-lambda-and-idle-stop.md) | 起動は秘密のトークン付きの Lambda の関数 URL で受け、停止は CPU機が自分で判断する | Accepted |
+| [0020](0020-stop-from-web-ui.md) | Web 画面から CPU機を止めるときは、API が目印のファイルを置き、CPU機が判断して止まる | Accepted |
 
 ## テンプレート
 

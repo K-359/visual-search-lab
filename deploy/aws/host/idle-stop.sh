@@ -13,24 +13,42 @@
 # 調べられなかった項目（コンテナが動いていないなど）は「使われていない」として扱う。
 # 途中で止まっても、キューは次の起動で続きから処理される。止め忘れの費用の方を重く見る。
 #
-#   vsl-idle-stop --dry-run   # 判断だけ出して、止めない
+# Web 画面から停止を頼まれたとき（ADR 0020）は、vsl-stop-request.path が --requested で実行する。
+# 頼まれているので 1・2・4 は見ず、3・5・6 だけを見る。結果は /run/vsl-control/result に書き、api が画面に出す。
+#
+#   vsl-idle-stop --dry-run     # 判断だけ出して、止めない
+#   vsl-idle-stop --requested   # Web 画面からの停止の依頼として判断する
 set -uo pipefail
 
 IDLE_MINUTES="${IDLE_MINUTES:-30}"
+CONTROL=/run/vsl-control
+mode="${1:-}"
 dry_run=false
-[ "${1:-}" = "--dry-run" ] && dry_run=true
+requested=false
+case "$mode" in
+  --dry-run) dry_run=true ;;
+  --requested) requested=true; rm -f "$CONTROL/stop-requested" ;;
+esac
 
-busy() { echo "使用中: $*"; exit 0; }
+# 頼まれたときは、api が待っている結果のファイルにも書く
+answer() {
+  if $requested; then
+    printf '%s\n' "$1" > "$CONTROL/result.tmp" && mv "$CONTROL/result.tmp" "$CONTROL/result"
+  fi
+}
+busy() { echo "使用中: $*"; answer "busy: $*"; exit 0; }
 
-[ -e /run/vsl-keep-awake ] && busy "/run/vsl-keep-awake がある"
+[ -e /run/vsl-keep-awake ] && busy "保守の作業中（/run/vsl-keep-awake がある）"
 
 uptime_s="$(cut -d. -f1 /proc/uptime)"
-[ "$uptime_s" -lt $((IDLE_MINUTES * 60)) ] && busy "起動から $((uptime_s / 60)) 分"
+if ! $requested; then
+  [ "$uptime_s" -lt $((IDLE_MINUTES * 60)) ] && busy "起動から $((uptime_s / 60)) 分"
 
-# api のアクセスログの行: "... INFO vsl.api: GET /api/search 200 316ms"
-if logs="$(docker logs --since "${IDLE_MINUTES}m" vsl-api-1 2>&1)"; then
-  n="$(grep -E ': (GET|POST|PUT|PATCH|DELETE) /' <<<"$logs" | grep -vc ' /api/healthz ')"
-  [ "$n" -gt 0 ] && busy "直近 ${IDLE_MINUTES} 分に API へのアクセスが $n 件"
+  # api のアクセスログの行: "... INFO vsl.api: GET /api/search 200 316ms"
+  if logs="$(docker logs --since "${IDLE_MINUTES}m" vsl-api-1 2>&1)"; then
+    n="$(grep -E ': (GET|POST|PUT|PATCH|DELETE) /' <<<"$logs" | grep -vc ' /api/healthz ')"
+    [ "$n" -gt 0 ] && busy "直近 ${IDLE_MINUTES} 分に API へのアクセスが $n 件"
+  fi
 fi
 
 if status="$(tailscale status --json 2>/dev/null)"; then
@@ -39,11 +57,13 @@ import json, sys
 peers = (json.load(sys.stdin).get("Peer") or {}).values()
 print(sum(1 for p in peers if p.get("HostName", "").startswith("vsl-gpu") and p.get("Online")))
 ' <<<"$status" 2>/dev/null || echo 0)"
-  [ "$gpus" -gt 0 ] && busy "GPU機が $gpus 台オンライン"
+  [ "$gpus" -gt 0 ] && busy "GPU機がインデックスを作成中"
 fi
 
-received="$(docker exec vsl-postgres-1 psql -U vsl -d vsl -tAc "SELECT count(*) FROM images WHERE status = 'received'" 2>/dev/null || echo 0)"
-[ "${received:-0}" -gt 0 ] && busy "未処理のサムネイルが $received 枚"
+if ! $requested; then
+  received="$(docker exec vsl-postgres-1 psql -U vsl -d vsl -tAc "SELECT count(*) FROM images WHERE status = 'received'" 2>/dev/null || echo 0)"
+  [ "${received:-0}" -gt 0 ] && busy "未処理のサムネイルが $received 枚"
+fi
 
 systemctl is-active --quiet vsl-backup.service && busy "バックアップ中"
 
@@ -51,5 +71,11 @@ if $dry_run; then
   echo "使われていない（--dry-run なので止めない）"
   exit 0
 fi
-echo "使われていないので停止する（起動から $((uptime_s / 60)) 分）"
+if $requested; then
+  echo "Web 画面から頼まれたので停止する（起動から $((uptime_s / 60)) 分）"
+  answer "stopping"
+  sleep 5 # api が結果を読んで画面に返す時間
+else
+  echo "使われていないので停止する（起動から $((uptime_s / 60)) 分）"
+fi
 shutdown -h now

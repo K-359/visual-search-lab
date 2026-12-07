@@ -40,6 +40,9 @@ aws s3 sync --region "$REGION" --only-show-errors "s3://$MODELS_BUCKET/hf/" /dat
 du -sh /data/models
 
 echo "--- 4. イメージを取得して起動する"
+# api が Web 画面からの停止の目印を置く場所（ADR 0020）。コンテナより先に作る
+install -m 0644 host/vsl-control.conf /etc/tmpfiles.d/vsl-control.conf
+systemd-tmpfiles --create /etc/tmpfiles.d/vsl-control.conf
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "$ECR_REGISTRY"
 compose=(docker compose --project-name vsl --env-file release.env -f compose.yaml -f compose.aws.yaml --profile ml)
 "${compose[@]}" pull --quiet
@@ -58,6 +61,11 @@ install -m 0755 host/idle-stop.sh /usr/local/sbin/vsl-idle-stop
 install -m 0644 host/vsl-idle-stop.service host/vsl-idle-stop.timer /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now vsl-idle-stop.timer
+# Web 画面からの停止の依頼を見張る（ADR 0020）
+install -m 0644 host/vsl-stop-request.path host/vsl-stop-request.service /etc/systemd/system/
+systemctl daemon-reload
+rm -f /run/vsl-control/stop-requested # 前の依頼が残っていたら、デプロイの直後に止まらないよう消す
+systemctl enable --now vsl-stop-request.path
 
 echo "--- 5. Tailscale で tailnet の中にだけ公開する"
 # Web 画面（HTTPS）と、GPU機の indexer が使う PostgreSQL・Qdrant（TCP の転送）

@@ -51,4 +51,7 @@ export const api = {
     form.append("source", "web");
     return fetch("/api/images", { method: "POST", body: form }).then((r) => json<{ results: UploadResult[] }>(r));
   },
+  // CPU機を止めるよう頼む（ADR 0020）。stopping が null なら、CPU機から返事がなかった
+  stop: () =>
+    fetch("/api/system/stop", { method: "POST" }).then((r) => json<{ stopping: boolean | null; message: string }>(r)),
 };

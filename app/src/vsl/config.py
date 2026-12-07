@@ -38,6 +38,7 @@ class Settings:
     max_upload_mb: int
     lease_seconds: int
     max_attempts: int
+    control_dir: Path | None  # CPU機を止めるための目印を置く場所（ADR 0020）。AWS の CPU機でだけ設定する
 
 
 def _database_url() -> str:
@@ -73,4 +74,5 @@ def get_settings() -> Settings:
         max_upload_mb=int(os.environ.get("MAX_UPLOAD_MB", "200")),
         lease_seconds=int(os.environ.get("LEASE_SECONDS", "600")),
         max_attempts=int(os.environ.get("MAX_ATTEMPTS", "3")),
+        control_dir=Path(os.environ["CONTROL_DIR"]) if os.environ.get("CONTROL_DIR") else None,
     )
