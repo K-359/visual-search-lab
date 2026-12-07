@@ -1,20 +1,21 @@
 # アーキテクチャ
 
-ステータス: ドラフト（Phase 2の目標構成。Phase 1はDocker Composeで、CPU機と使い捨てGPU機の2台で同等の構成を動かす。[ADR 0014](decisions/0014-phase1-two-hosts.md)）
+ステータス: 本番の構成。CPU機と使い捨てのGPU機を、それぞれ Docker Compose で動かす（[ADR 0014](decisions/0014-phase1-two-hosts.md)）。k3s には移さない（[ADR 0022](decisions/0022-keep-compose-learn-kubernetes-locally.md)）
 
 ## 1. 全体像
 
 ```
-[iPhone / Mac] ──Tailscale──▶ [CPUノード: k3s server]（使う時だけ起動・アイドル時に自動停止）
+[iPhone / Mac] ──Tailscale──▶ [CPU機: Docker Compose]（使う時だけ起動・アイドル時に自動停止）
       │                         ├─ web            React SPA（静的配信）
       │                         ├─ api            FastAPI
       │                         ├─ query-embedder WeMM-Embedding-2B（CPU）
       │                         ├─ thumbnailer    サムネイル生成・EXIF抽出
-      │                         ├─ Qdrant         (PVC → EBS)
-      │                         └─ PostgreSQL     (PVC → EBS)
+      │                         ├─ indexer        毎週の追加分（CPU）
+      │                         ├─ Qdrant         (EBS)
+      │                         └─ PostgreSQL     (EBS)
       │
       └─(起動要求)─▶ [Lambda: EC2 Start]
-                                [GPUノード: k3s agent]（インデックス時だけ作成→処理後に削除・Spot候補）
+                                [GPU機: Docker Compose]（全件を作り直すときだけ作成→処理後に削除・Spot候補）
                                   └─ indexer      WeMM-Embedding-2B（GPU）
                                 [Amazon S3] 原本 / サムネイル・プレビュー / モデル重み / バックアップ
 [Mac] import-cli ──Tailscale──▶ api（初回一括取り込み。S3へは直接送らない）

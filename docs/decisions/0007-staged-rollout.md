@@ -1,6 +1,6 @@
 # 0007. Phase 0 → Docker Compose → k3s の段階的に導入する
 
-- ステータス: Accepted
+- ステータス: Superseded by [0022](0022-keep-compose-learn-kubernetes-locally.md)
 - 日付: 2026-10-27
 
 ## コンテキスト
