@@ -17,7 +17,7 @@ export type Image = {
 };
 
 export type SearchResult = { results: Image[]; indexed: boolean; took_ms: number; embed_ms: number };
-export type Cursor = { before: string; before_id: string };
+export type Cursor = string; // 一覧の続きを取るための値（中身は API が決める）
 export type Status = { counts: Record<Image["status"], number>; total: number };
 export type UploadResult = { name: string; result: "new" | "duplicate" | "error"; error?: string };
 
@@ -42,10 +42,7 @@ export const api = {
     const p = new URLSearchParams();
     if (params.status) p.set("status", params.status);
     if (params.order) p.set("order", params.order);
-    if (params.cursor) {
-      p.set("before", params.cursor.before);
-      p.set("before_id", params.cursor.before_id);
-    }
+    if (params.cursor) p.set("cursor", params.cursor);
     p.set("limit", String(params.limit ?? 60));
     return fetch(`/api/images?${p}`).then((r) => json<{ images: Image[]; next: Cursor | null }>(r));
   },

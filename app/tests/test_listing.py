@@ -33,35 +33,40 @@ def _names(rows):
     return [r["original_name"] for r in rows]
 
 
-def test_taken_order_uses_upload_time_in_jst_when_no_exif(conn):
-    upload = datetime(2026, 12, 6, 6, 0, tzinfo=timezone.utc)  # 日本時間 15:00
+def _walk(conn, order, limit, **kw):
+    seen, cursor = [], None
+    while True:
+        rows, cursor = listing.page(conn, order, limit, cursor=cursor, **kw)
+        seen += _names(rows)
+        if cursor is None:
+            return seen
+
+
+def test_taken_order_puts_undated_last_by_upload_time(conn):
+    upload = datetime(2026, 12, 6, 6, 0, tzinfo=timezone.utc)
     _insert(conn, "old.heic", datetime(2020, 1, 1, 12, 0), upload)
-    _insert(conn, "new.heic", datetime(2026, 12, 6, 14, 0), upload)
-    _insert(conn, "saved.png", None, upload)  # 日本時間 15:00 として並ぶ
-    _insert(conn, "later.heic", datetime(2026, 12, 6, 16, 0), upload - timedelta(days=30))
+    _insert(conn, "new.heic", datetime(2026, 12, 6, 14, 0), upload - timedelta(days=30))
+    _insert(conn, "saved_late.png", None, upload)  # 撮影日時がない画像は、撮影日時のある画像の後ろ
+    _insert(conn, "saved_early.png", None, upload - timedelta(hours=1))
 
     rows, nxt = listing.page(conn, "taken", 10)
-    assert _names(rows) == ["later.heic", "saved.png", "new.heic", "old.heic"]
+    assert _names(rows) == ["new.heic", "old.heic", "saved_late.png", "saved_early.png"]
     assert nxt is None
 
     rows, _ = listing.page(conn, "added", 10)
-    assert _names(rows)[-1] == "later.heic"
+    assert _names(rows)[-1] == "new.heic"
 
 
 @pytest.mark.parametrize("order", ["taken", "added"])
-def test_cursor_walks_all_rows_once_even_with_ties(conn, order):
+@pytest.mark.parametrize("limit", [1, 3, 4])
+def test_cursor_walks_all_rows_once_even_with_ties(conn, order, limit):
     same_time = datetime(2026, 12, 6, 12, 0)
-    for i in range(7):
+    for i in range(8):
         _insert(conn, f"{i}.jpg", same_time if i < 5 else None, datetime(2026, 12, 6, 3, 0, tzinfo=timezone.utc))
-    seen, nxt = [], None
-    while True:
-        kw = {"before": datetime.fromisoformat(nxt["before"]), "before_id": uuid.UUID(nxt["before_id"])} if nxt else {}
-        rows, nxt = listing.page(conn, order, 3, **kw)
-        seen += _names(rows)
-        if nxt is None:
-            break
-    assert sorted(seen) == sorted(f"{i}.jpg" for i in range(7))
-    assert len(seen) == 7
+    seen = _walk(conn, order, limit)
+    assert sorted(seen) == sorted(f"{i}.jpg" for i in range(8))
+    if order == "taken":
+        assert set(seen[:5]) == {f"{i}.jpg" for i in range(5)}  # 撮影日時のある5枚が先
 
 
 def test_status_filter(conn):
@@ -70,3 +75,9 @@ def test_status_filter(conn):
     _insert(conn, "b.jpg", None, datetime(2026, 12, 6, tzinfo=timezone.utc))
     rows, _ = listing.page(conn, "added", 10, status="failed")
     assert _names(rows) == ["a.jpg"]
+
+
+@pytest.mark.parametrize("cursor", ["%%%", "WyJ4Il0", listing._encode(["yes", "not-a-date", "x"])])
+def test_bad_cursor(conn, cursor):
+    with pytest.raises(listing.BadCursor):
+        listing.page(conn, "taken", 10, cursor=cursor)
