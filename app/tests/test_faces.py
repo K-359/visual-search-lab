@@ -179,3 +179,25 @@ def test_model_loads_and_finds_no_face_in_blank_image():
         pytest.skip("顔のモデルがありません")
     m = faces.FaceModel(d)
     assert m.detect(np.full((480, 640, 3), 128, np.uint8)) == []
+
+
+def test_worker_waits_when_api_is_unreachable(fconn):
+    """api が起動中でつながらないときは、失敗として記録せず、あとで同じ写真をやり直す。"""
+    import httpx
+
+    i = _insert(fconn, "indexed")
+    up = []
+
+    def fetch(row):
+        if not up:
+            raise httpx.ConnectError("refused")
+        return _webp()
+
+    with ThreadPoolExecutor(1) as pool:
+        w = faces.Worker(fconn, fetch, lambda b: [], pool, batch=2)
+        assert w.step() == 0
+        assert fconn.execute("SELECT faces_at FROM images WHERE id = %s", (i,)).fetchone()["faces_at"] is None
+        up.append(1)
+        assert w.step() == 1
+    row = fconn.execute("SELECT faces_at, faces_error FROM images WHERE id = %s", (i,)).fetchone()
+    assert row["faces_at"] is not None and row["faces_error"] is None

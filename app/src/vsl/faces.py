@@ -170,23 +170,31 @@ class Worker:
         if not rows:
             return 0
         t = time.perf_counter()
-        found = 0
+        found = done = 0
         for row, fut in [(r, self.pool.submit(self._load, r)) for r in rows]:
             try:
                 faces = self.detect(fut.result())
+            except httpx.TransportError as e:
+                # api が起動中・再起動中。写真のせいではないので記録せず、少し待ってから同じ写真をやり直す
+                log.warning("api につながりません（%s）。待ってからやり直します", type(e).__name__)
+                break
             except Exception as e:  # 削除された・壊れたプレビューなど。写真の ID や中身はログに出さない
                 self.stats["errors"] += 1
                 save(self.conn, row["id"], [], type(e).__name__)
+                done += 1
                 continue
             if save(self.conn, row["id"], faces):
                 found += len(faces)
-        self.stats["images"] += len(rows)
+            done += 1
+        if done == 0:
+            return 0
+        self.stats["images"] += done
         self.stats["faces"] += found
         self.stats["sec"] += time.perf_counter() - t
         log.info("%d 枚で顔 %d 個（累計 %d 枚・顔 %d 個・失敗 %d 枚、%.2f 枚/s）",
-                 len(rows), found, self.stats["images"], self.stats["faces"], self.stats["errors"],
+                 done, found, self.stats["images"], self.stats["faces"], self.stats["errors"],
                  self.stats["images"] / self.stats["sec"])
-        return len(rows)
+        return done
 
 
 # --- まとめる ------------------------------------------------------------------
