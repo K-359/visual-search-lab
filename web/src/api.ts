@@ -19,25 +19,24 @@ export type Image = {
 
 // place: 検索の言葉から読み取った場所。その場所の写真（count 件）を先に並べている
 export type PlaceHit = { name: string; word: string; count: number };
-// person: 検索の言葉から読み取った、名前を付けた人。その人の写真（count 件）を先に並べている
-export type PersonHit = { id: number; name: string; count: number };
 export type SearchResult = {
   results: Image[];
   indexed: boolean;
   took_ms: number;
   embed_ms: number;
   place?: PlaceHit | null;
-  person?: PersonHit | null;
 };
 export type SimilarResult = { results: Image[]; took_ms: number };
-// 検索の絞り込み。year は写真の日付（撮影日時、なければ写真アプリの日付、なければアップロード日）の年
-export type Filters = { year: number | null; noScreenshots: boolean };
-export const NO_FILTERS: Filters = { year: null, noScreenshots: false };
+// 検索の絞り込み。year は写真の日付（撮影日時、なければ写真アプリの日付、なければアップロード日）の年。
+// person は名前を付けた人（その人が写っている写真だけにする。ADR 0027）
+export type Filters = { year: number | null; noScreenshots: boolean; person: number | null };
+export const NO_FILTERS: Filters = { year: null, noScreenshots: false, person: null };
 export type YearCount = { year: number; count: number };
 
 function filterParams(p: URLSearchParams, f: Filters) {
   if (f.year != null) p.set("year", String(f.year));
   if (f.noScreenshots) p.set("no_screenshots", "true");
+  if (f.person != null) p.set("person", String(f.person));
   return p;
 }
 export type Cursor = string; // 一覧の続きを取るための値（中身は API が決める）
@@ -90,11 +89,10 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 export const api = {
-  // noPlace: 言葉の中の地名を、場所として読まない。noPerson: 名前を、人として読まない
-  search: (q: string, filters: Filters = NO_FILTERS, noPlace = false, noPerson = false, limit = 60) => {
+  // noPlace: 言葉の中の地名を、場所として読まない。q が空でも、人を選んでいればその人の写真を新しい順に返す
+  search: (q: string, filters: Filters = NO_FILTERS, noPlace = false, limit = 60) => {
     const p = filterParams(new URLSearchParams({ q, limit: String(limit) }), filters);
     if (noPlace) p.set("no_place", "true");
-    if (noPerson) p.set("no_person", "true");
     return fetch(`/api/search?${p}`).then((r) => json<SearchResult>(r));
   },
   // 保存してあるベクトルで、この写真に見た目の近い写真を探す（この写真自身は含まない）

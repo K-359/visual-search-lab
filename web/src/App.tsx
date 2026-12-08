@@ -5,7 +5,7 @@ import {
   type Cursor,
   type Filters,
   type Image,
-  type PersonHit,
+  type Person,
   type PlaceHit,
   type SearchResult,
   type UploadResult,
@@ -27,9 +27,9 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 ];
 
 // 検索のタブで送った言葉か、選んだ画像
-// noPlace: 言葉の中の地名を場所として読まない（「場所」の札の × で外したとき）。noPerson は名前について同じ
+// noPlace: 言葉の中の地名を場所として読まない（「場所」の札の × で外したとき）
 type Asked =
-  | { kind: "text"; q: string; n: number; noPlace?: boolean; noPerson?: boolean }
+  | { kind: "text"; q: string; n: number; noPlace?: boolean }
   | { kind: "image"; file: File; url: string; n: number };
 
 // 写真を開いたときの、前後に移れる一覧と、今の位置
@@ -145,48 +145,60 @@ function SearchPage({
   const [years, setYears] = useState<YearCount[]>([]);
   const [results, setResults] = useState<Image[] | null>(null);
   const [place, setPlace] = useState<PlaceHit | null>(null);
-  const [person, setPerson] = useState<PersonHit | null>(null);
+  const [people, setPeople] = useState<Person[]>([]);
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const filtered = filters.year != null || filters.noScreenshots;
+  const filtered = filters.year != null || filters.noScreenshots || filters.person != null;
 
   useEffect(() => {
     api
       .years()
       .then((res) => setYears(res.years))
       .catch(() => setYears([])); // 年の選択肢が出ないだけ
+    api
+      .people()
+      .then((res) => setPeople(res.people))
+      .catch(() => setPeople([])); // 人の選択肢が出ないだけ
   }, []);
 
   // 「似た写真」か送った言葉で探す。絞り込みを変えたときも探し直す
+  // 人だけ選んで言葉がないときは、その人の写真を新しい順に並べる
   useEffect(() => {
-    if (!similarTo && !asked) return;
+    if (!similarTo && !asked && filters.person == null) {
+      setResults(null); // 人の選択を外したら、最初の画面に戻す
+      setInfo("");
+      return;
+    }
+    const isImage = !similarTo && asked?.kind === "image";
     let alive = true;
     setBusy(true);
     setError("");
     const request = similarTo
       ? api.similar(similarTo.id, filters)
-      : asked!.kind === "image"
-        ? api.searchImage(asked!.file, filters)
-        : api.search(asked!.q, filters, asked!.noPlace, asked!.noPerson);
-    if (!similarTo && asked!.kind === "image") setInfo("画像を調べています。10秒ほどかかります");
+      : !asked
+        ? api.search("", filters)
+        : asked.kind === "image"
+          ? api.searchImage(asked.file, filters)
+          : api.search(asked.q, filters, asked.noPlace);
+    if (isImage) setInfo("画像を調べています。10秒ほどかかります");
     request
       .then((res) => {
         if (!alive) return;
         setResults(res.results);
-        setPlace((res as SearchResult).place ?? null); // 似た写真の結果には place・person がない
-        setPerson((res as SearchResult).person ?? null);
+        setPlace((res as SearchResult).place ?? null); // 似た写真の結果には place がない
         if ("indexed" in res && !res.indexed) setInfo("まだ検索できる写真がありません");
         else if (similarTo) setInfo(`${res.results.length} 件`); // ベクトルを作らないので、ほぼ一瞬で返る
-        else if (asked!.kind === "image") setInfo(`${res.results.length} 件・${(res.took_ms / 1000).toFixed(0)} 秒`);
+        else if (isImage) setInfo(`${res.results.length} 件・${(res.took_ms / 1000).toFixed(0)} 秒`);
+        else if (!asked) setInfo(`${res.results.length} 件（新しい順）`);
         else setInfo(`${res.results.length} 件・${(res.took_ms / 1000).toFixed(1)} 秒`);
       })
       .catch((err) => {
         if (!alive) return;
         const what = similarTo
           ? "似た写真を探せませんでした"
-          : asked!.kind === "image"
+          : isImage
             ? "画像で探せませんでした"
             : "検索できませんでした";
         setInfo("");
@@ -216,7 +228,6 @@ function SearchPage({
     setAsked(null);
     setResults(null);
     setPlace(null);
-    setPerson(null);
     setInfo("");
     setError("");
   };
@@ -274,6 +285,23 @@ function SearchPage({
           </select>
           <Icon name="down" size={16} />
         </label>
+        {people.length > 0 && (
+          <label className={`filter glass${filters.person != null ? " on" : ""}`}>
+            <select
+              value={filters.person ?? ""}
+              onChange={(e) => setFilters({ ...filters, person: e.target.value ? Number(e.target.value) : null })}
+              aria-label="写っている人"
+            >
+              <option value="">すべての人</option>
+              {people.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <Icon name="down" size={16} />
+          </label>
+        )}
         <button
           type="button"
           className={`filter glass${filters.noScreenshots ? " on" : ""}`}
@@ -283,20 +311,6 @@ function SearchPage({
           スクショを除く
         </button>
       </div>
-      {person && !similarTo && asked?.kind === "text" && (
-        <div className="place-chip">
-          <span>
-            人: <b>{person.name}</b>の写真を先に並べています（{person.count}件）
-          </span>
-          <button
-            className="similar-clear"
-            onClick={() => setAsked({ ...asked, noPerson: true })}
-            aria-label={`「${person.name}」を人として読まない`}
-          >
-            <Icon name="close" size={16} />
-          </button>
-        </div>
-      )}
       {place && !similarTo && asked?.kind === "text" && (
         <div className="place-chip">
           <span>
@@ -334,7 +348,7 @@ function SearchPage({
         )
       ) : (
         <p className="empty">
-          撮った写真を、言葉で探せます。場所・物・出来事・色など、思い出せることを入れてください。ピープルで名前を付けた人の名前を入れると、その人の写真を先に並べます。右の画像のボタンから画像を選ぶか、写真を開いて右上のボタンを押すと、似た写真も探せます。
+          撮った写真を、言葉で探せます。場所・物・出来事・色など、思い出せることを入れてください。「人」を選ぶと、ピープルで名前を付けた人が写っている写真だけに絞れます。右の画像のボタンから画像を選ぶか、写真を開いて右上のボタンを押すと、似た写真も探せます。
         </p>
       )}
     </section>

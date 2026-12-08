@@ -136,16 +136,7 @@ def test_people_api_flow(client, pconn):
     assert c.get("/api/faces/999999/thumbnail").status_code == 404
 
 
-# --- 名前を読む・直す ----------------------------------------------------------
-
-
-def test_find_in_query_takes_longest_name_and_strips_it(pconn):
-    people.name_cluster(pconn, 1, "花子")
-    long_, _ = people.name_cluster(pconn, 2, "山田花子")
-    assert people.find_in_query(pconn, "沖縄の海") is None
-    pq = people.find_in_query(pconn, "山田花子さんの誕生日 沖縄")
-    assert (pq.id, pq.name, pq.rest) == (long_["id"], "山田花子", "誕生日 沖縄")
-    assert people.find_in_query(pconn, "花子ちゃん").rest == ""
+# --- 人で絞る・直す ------------------------------------------------------------
 
 
 def test_remove_faces_keeps_them_away_and_merge_and_delete(pconn):
@@ -183,7 +174,7 @@ def test_filtered_images_respects_year(pconn):
 
 @pytest.fixture
 def search_api(pconn, monkeypatch):
-    """名前を読む検索。Qdrant はメモリ上、query-embedder は偽物、PostgreSQL は一時テーブル。"""
+    """人を選んで絞る検索。Qdrant はメモリ上、query-embedder は偽物、PostgreSQL は一時テーブル。"""
     import httpx
     from qdrant_client import QdrantClient
 
@@ -219,17 +210,19 @@ def search_api(pconn, monkeypatch):
     qc.close()
 
 
-def test_search_reads_person_name_and_puts_their_photos_first(search_api):
+def test_search_filters_by_selected_person(search_api, pconn):
     c, imgs, texts = search_api
-    body = c.get("/api/search", params={"q": "花子の海", "limit": 4}).json()
-    assert texts == ["海"]  # 名前は Embedding に渡さない
-    assert body["person"]["name"] == "花子" and body["person"]["count"] == 1
-    assert body["results"][0]["id"] == str(imgs[0])  # 遠くても、花子の写真が先
-    assert {r["id"] for r in body["results"]} == {str(i) for i in imgs}
+    pid = pconn.execute("SELECT id FROM people").fetchone()["id"]
+    plain = c.get("/api/search", params={"q": "海", "limit": 4}).json()
+    assert len(plain["results"]) == 4 and plain["results"][0]["id"] == str(imgs[3])
 
-    plain = c.get("/api/search", params={"q": "花子の海", "limit": 4, "no_person": "true"}).json()
-    assert plain["person"] is None and plain["results"][0]["id"] == str(imgs[3])
+    body = c.get("/api/search", params={"q": "花子の海", "limit": 4, "person": pid}).json()
+    assert texts[-1] == "花子の海"  # 言葉はそのまま（名前を読まない）
+    assert [r["id"] for r in body["results"]] == [str(imgs[0])]  # 選んだ人の写真だけ
 
-    only = c.get("/api/search", params={"q": "花子"}).json()
-    assert len(texts) == 2  # 名前だけなら Embedding を作らない
+    only = c.get("/api/search", params={"person": pid}).json()
+    assert len(texts) == 2  # 言葉が空なら Embedding を作らない
     assert [r["id"] for r in only["results"]] == [str(imgs[0])]
+
+    assert c.get("/api/search").status_code == 422
+    assert c.get("/api/search", params={"q": "海", "person": 999999}).status_code == 404

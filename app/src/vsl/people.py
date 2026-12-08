@@ -7,8 +7,6 @@
 from __future__ import annotations
 
 import io
-import re
-from dataclasses import dataclass
 
 import psycopg
 from PIL import Image
@@ -28,27 +26,7 @@ class NameTaken(ValueError):
     pass
 
 
-# --- 検索の言葉から名前を読む ----------------------------------------------------
-
-# 名前のあとに付きやすい呼び方。Embedding に渡す言葉からは、名前と一緒に除く
-_HONORIFIC = r"(?:さん|ちゃん|くん|君|さま|様)?(?:の|と|が|は)?"
-
-
-@dataclass(frozen=True)
-class PersonQuery:
-    id: int
-    name: str
-    rest: str  # 名前を除いた言葉（Embedding に渡す）。空なら名前だけで探している
-
-
-def find_in_query(conn, q: str) -> PersonQuery | None:
-    """q に含まれる、名前を付けた人のうち、いちばん長い名前を返す。"""
-    hits = [r for r in conn.execute("SELECT id, name FROM people").fetchall() if r["name"] in q]
-    if not hits:
-        return None
-    best = max(hits, key=lambda r: (len(r["name"]), -r["id"]))
-    rest = re.sub(re.escape(best["name"]) + _HONORIFIC, " ", q, count=1)
-    return PersonQuery(best["id"], best["name"], " ".join(rest.split()))
+# --- 検索で人を選んで絞る（ADR 0027） ------------------------------------------
 
 
 def image_ids(conn, person_id: int) -> list:

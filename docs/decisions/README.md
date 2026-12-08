@@ -36,8 +36,9 @@
 | [0022](0022-keep-compose-learn-kubernetes-locally.md) | 本番は Docker Compose のまま運用し、Kubernetes は手元で学ぶ | Superseded by 0023 |
 | [0023](0023-end-kubernetes-learning.md) | このプロジェクトでの Kubernetes の学習を終え、本番は Docker Compose で続ける | Accepted |
 | [0024](0024-search-by-place.md) | 場所で探すときは、座標を CPU機の中で都道府県・国に変え、クエリの地名に合う写真を上に並べる | Accepted |
-| [0025](0025-people.md) | ピープルは、CPU機の中で顔を見つけてベクトルにし、まとめた顔に本人が名前を付ける | Accepted（一部を 0026 で変更） |
+| [0025](0025-people.md) | ピープルは、CPU機の中で顔を見つけてベクトルにし、まとめた顔に本人が名前を付ける | Accepted（一部を 0026・0027 で変更） |
 | [0026](0026-faces-worker-without-aws.md) | faces ワーカーは AWS の権限を持たず、顔の切り抜きは保存せずに api が作る | Accepted |
+| [0027](0027-select-person-to-filter.md) | 検索では、人は言葉から読まず、選んで絞る | Accepted |
 
 ## テンプレート
 

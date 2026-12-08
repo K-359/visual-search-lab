@@ -1,6 +1,6 @@
 # 0025. ピープルは、CPU機の中で顔を見つけてベクトルにし、まとめた顔に本人が名前を付ける
 
-- ステータス: Accepted（切り抜きの置き場所は [ADR 0026](0026-faces-worker-without-aws.md) で変更）
+- ステータス: Accepted（切り抜きの置き場所は [ADR 0026](0026-faces-worker-without-aws.md)、検索での人の指定は [ADR 0027](0027-select-person-to-filter.md) で変更）
 - 日付: 2026-12-08
 
 ## コンテキスト
