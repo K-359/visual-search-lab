@@ -58,6 +58,11 @@ WEB_IMAGE="$(image web web)"
 for ref in "$APP_IMAGE" "$ML_IMAGE" "$WEB_IMAGE"; do
   [[ "$ref" == *@sha256:* ]] || { echo "イメージを作れなかった: $ref"; exit 1; }
 done
+# Docker Desktop の buildx（docker ドライバー）は、push したイメージを Mac の手元にも残す。
+# 手元では使わず、ml は1回で 6.5GB あるので消す（ビルドキャッシュは残るので、次のビルドの速さは変わらない。2026-12-08）
+for name in app ml web; do
+  docker image rm "$REG/vsl/$name:$REV" >/dev/null 2>&1 || true
+done
 
 mkdir -p "$work/bundle/host"
 cp deploy/compose/compose.yaml deploy/compose/compose.aws.yaml "$work/bundle/"
