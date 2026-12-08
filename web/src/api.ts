@@ -55,6 +55,15 @@ export const api = {
     fetch(`/api/images/${id}/similar?${filterParams(new URLSearchParams({ limit: String(limit) }), filters)}`).then(
       (r) => json<SimilarResult>(r),
     ),
+  // 画像に見た目の近い写真を探す。画像は保存されない。CPU では10秒ほどかかる
+  searchImage: (file: File, filters: Filters = NO_FILTERS, limit = 60) => {
+    const form = new FormData();
+    form.append("file", file, "query"); // ファイル名は送らない
+    return fetch(`/api/search/image?${filterParams(new URLSearchParams({ limit: String(limit) }), filters)}`, {
+      method: "POST",
+      body: form,
+    }).then((r) => json<SearchResult>(r));
+  },
   // 写真の日付の年ごとの枚数（検索できる写真だけ）
   years: () => fetch("/api/years").then((r) => json<{ years: YearCount[] }>(r)),
   // order=taken は撮影日時、added はアップロードした日時の新しい順。続きは next を cursor に渡す

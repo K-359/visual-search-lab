@@ -106,6 +106,7 @@ CPUノード・GPUノード ──VPCゲートウェイエンドポイント─�
 | GET | `/api/images/{id}/preview` | プレビュー（位置情報なし） |
 | GET | `/api/images/{id}/original` | 原本（位置情報あり） |
 | GET | `/api/search?q=&limit=&year=&no_screenshots=` | テキスト検索。year は写真の日付の年、no_screenshots でスクショを除く |
+| POST | `/api/search/image?limit=&year=&no_screenshots=` | 画像で検索（multipart の `file`）。画像は保存しない。query-embedder がインデックスと同じ前処理で Embedding にする |
 | GET | `/api/years` | 写真の日付の年ごとの枚数（検索の年の選択肢） |
 | GET | `/api/images/{id}/similar?limit=&year=&no_screenshots=` | この写真に見た目の近い写真（保存してあるベクトルで探す。この写真自身は除く） |
 | GET | `/api/status` | 状態ごとの件数 |

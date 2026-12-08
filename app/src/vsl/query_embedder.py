@@ -1,6 +1,6 @@
-"""検索クエリの文を Embedding にする API（api から呼ばれる）。
+"""検索クエリの文や画像を Embedding にする API（api から呼ばれる）。
 
-クエリの文はログに出さない（security.md）。
+クエリの文はログに出さない（security.md）。クエリの画像は保存せず、ログにも出さない。
 
 例:
     python -m vsl.query_embedder --port 8001
@@ -16,8 +16,9 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
+from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, Field
 
 from vsl import embedding
@@ -27,6 +28,7 @@ from vsl.worker import setup_logging
 log = logging.getLogger("vsl.query_embedder")
 state: dict = {}
 _lock = threading.Lock()  # モデルの推論は1件ずつ行う
+MAX_IMAGE_BYTES = 50 * 1024 * 1024  # api のアップロードの上限より小さくはしない
 
 
 @asynccontextmanager
@@ -69,6 +71,34 @@ async def embed(req: EmbedRequest) -> dict:
 
     vecs = await run_in_threadpool(run)
     return {"vectors": vecs.tolist(), "info": asdict(state["embedder"].info)}
+
+
+@app.post("/embed-image")
+async def embed_image(request: Request) -> dict:
+    """本文の画像のバイト列を Embedding にする。前処理はインデックスと同じ（embedding.load_image、MAX_SIDE）。
+
+    同じ前処理でないと、同じ写真でもベクトルがずれて見つからなくなる。CPU では1枚に10秒ほどかかる。
+    """
+    data = await request.body()
+    if not data:
+        raise HTTPException(400, "画像がありません")
+    if len(data) > MAX_IMAGE_BYTES:
+        raise HTTPException(413, "画像が大きすぎます")
+    max_side = get_settings().max_side
+
+    def run():
+        try:
+            image = embedding.load_image(data, max_side)
+        except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
+            raise HTTPException(400, "画像として読めませんでした") from None
+        with _lock:
+            t = time.perf_counter()
+            vec = state["embedder"].embed_images([image], batch_size=1)[0]
+            return vec, (time.perf_counter() - t) * 1000
+
+    vec, ms = await run_in_threadpool(run)
+    log.info("画像の Embedding: %.0fms", ms)  # 画像の中身や名前は出さない
+    return {"vector": vec.tolist(), "info": asdict(state["embedder"].info), "embed_ms": round(ms)}
 
 
 def main() -> None:
