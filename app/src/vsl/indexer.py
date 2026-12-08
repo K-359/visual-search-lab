@@ -97,7 +97,7 @@ class Indexer:
         try:
             vecs = self.embedder.embed_images(images)
             vectors.upsert(self.qc, self.collection, [
-                (r["id"], v.tolist(), vectors.payload(r["sha256"], info, r["taken_at"], r["is_screenshot"]))
+                (r["id"], v.tolist(), vectors.payload(r["sha256"], info, r["taken_at"], r["is_screenshot"], vectors.photo_date(r)))
                 for r, v in zip(ok_rows, vecs, strict=True)
             ])
         except Exception as e:

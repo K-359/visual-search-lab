@@ -253,6 +253,34 @@ button { cursor: pointer; }
 .searchbar:focus-within { color: var(--accent); }
 
 .note { margin: 0 4px 10px; color: var(--ink-2); font-size: var(--fs-sm); }
+/* 検索の絞り込み。検索バーの下に並べる */
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 4px 12px; }
+.filter {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+}
+.filter select {
+  appearance: none;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 0 18px 0 0;
+  margin-right: -18px; /* 矢印のアイコンを select の上に重ね、押せる範囲を広げる */
+}
+.filter .icon { pointer-events: none; }
+.filter.on { background: var(--accent); color: var(--on-accent); }
+.filter.on::before { display: none; } /* すりガラスの光沢を消す */
 /* 「似た写真」の元の写真。検索バーの下に出す */
 .similar-head {
   display: flex;

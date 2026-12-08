@@ -68,3 +68,13 @@ def test_status_filter(conn):
 def test_bad_cursor(conn, cursor):
     with pytest.raises(listing.BadCursor):
         listing.page(conn, "taken", 10, cursor=cursor)
+
+
+def test_years_counts_indexed_by_photo_date(conn):
+    jst = timezone(timedelta(hours=9))
+    _insert(conn, "a", datetime(2024, 7, 1), datetime(2026, 1, 1, tzinfo=jst))
+    _insert(conn, "b", None, datetime(2025, 12, 31, 23, 30, tzinfo=jst))  # 撮影日時なし → アップロード日（日本時間）
+    _insert(conn, "c", datetime(2024, 1, 1), datetime(2026, 1, 1, tzinfo=jst))
+    _insert(conn, "d", datetime(2023, 1, 1), datetime(2026, 1, 1, tzinfo=jst))
+    conn.execute("UPDATE images SET status = 'indexed' WHERE original_name <> 'd'")  # d はまだ検索できない
+    assert [(r["year"], r["count"]) for r in listing.years(conn)] == [(2025, 1), (2024, 2)]

@@ -151,6 +151,8 @@ iPhone だけでできる（[ADR 0021](../../docs/decisions/0021-cpu-indexer-for
 「写真」のタブは、EXIF の撮影日時、なければ写真アプリの日付（`file_time`）、それもなければアップロードした日時（日本時間）の新しい順に並ぶ。写真アプリの日付は、SSD から取り込んだ写真について `vsl-import file-times /Volumes/VSL/iphone-export --api https://vsl-cpu.<tailnet名>.ts.net` で送る（SHA-256 と日時だけ。何度実行しても同じ）。iPhone から上げた、撮影日時のない画像（アプリから保存したものなど）は、アップロードした日時で並ぶ
 4. 終わると30分で自動で止まる（インデックス待ちが残っているあいだは止まらない）
 
+写真アプリの日付（`vsl-import file-times`）を書き直したときは、検索の年の絞り込みにも反映される（API が Qdrant の `date` も書き直す）。Qdrant を作り直した後などで絞り込みの日付がずれたときは、CPU機で `sudo docker exec vsl-api-1 python -m vsl.payload_sync` を実行する。
+
 ## インデックスを作る（GPU機）
 
 全件の作り直しなど、枚数が多いときに使う。CPU機の indexer と同時に動いても、同じ画像を二重に処理しない。
