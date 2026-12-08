@@ -85,7 +85,7 @@
 - [ ] CI/CD（GitHub Actions、マルチアーキテクチャのイメージビルド）
 - [ ] ログ・メトリクス・監視
 - [ ] バックアップとリストア訓練（PostgreSQL、Qdrant、S3）
-- [ ] デプロイ・ロールバック手順
+- [x] デプロイ・ロールバック手順（2026-12-08: 戻すときは `deploy.sh` に前のリビジョンを指定する。注意点を [deploy/aws/README.md](../deploy/aws/README.md) に書いた。リハーサルはしない）
 
 ## Phase 4以降: 発展
 

@@ -92,6 +92,11 @@ aws ec2 start-instances --profile vsl --instance-ids "$(terraform -chdir=deploy/
 deploy/aws/deploy.sh <リビジョン>
 ```
 
+前の版に戻すときは、`deploy.sh` に前のリビジョンを指定する。ただし次の2点に気をつける。
+
+- ECR には直近5個のイメージしか残らない（`ecr.tf` のライフサイクル）。それより古い版は `release.sh` で作り直す
+- マイグレーションは起動時に自動で当たり、戻らない。列を足すだけの変更なら古いコードでも動くが、列の削除や名前の変更の後は、古いコードが動かないことがある
+
 ## 起動と停止
 
 [ADR 0019](../../docs/decisions/0019-start-lambda-and-idle-stop.md)。
