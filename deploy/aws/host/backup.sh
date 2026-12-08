@@ -1,6 +1,6 @@
 #!/bin/bash
 # PostgreSQL をダンプして、写真用バケットの backups/postgres/ に置く（ADR 0018）。
-# vsl-backup.timer が起動の15分後と6時間ごとに実行する。手動では `sudo vsl-backup`。
+# vsl-backup.timer が起動の15分後と6時間ごとに、vsl-idle-stop が止める直前に実行する。手動では `sudo vsl-backup`。
 # 写真用バケットのライフサイクルで、30日で消える。
 set -euo pipefail
 # shellcheck disable=SC1091

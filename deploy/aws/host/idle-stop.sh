@@ -13,6 +13,7 @@
 #
 # 調べられなかった項目（コンテナが動いていないなど）は「使われていない」として扱う。
 # 途中で止まっても、キューは次の起動で続きから処理される。止め忘れの費用の方を重く見る。
+# 止める直前に PostgreSQL をバックアップする（最後に使ったときの変更を、次の起動まで待たずに残す）。
 #
 # Web 画面から停止を頼まれたとき（ADR 0020）は、vsl-stop-request.path が --requested で実行する。
 # 頼まれているので 1・2・4 は見ず、3・5・6・7 だけを見る。結果は /run/vsl-control/result に書き、api が画面に出す。
@@ -85,4 +86,6 @@ if $requested; then
 else
   echo "使われていないので停止する（起動から $((uptime_s / 60)) 分）"
 fi
+# 失敗しても止める。止め忘れの費用の方を重く見る
+systemctl start vsl-backup.service || echo "止める前のバックアップに失敗した（journalctl -u vsl-backup で確かめる）"
 shutdown -h now
