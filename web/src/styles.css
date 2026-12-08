@@ -266,14 +266,25 @@ button { cursor: pointer; }
 }
 .searchbar-image:active { background: var(--press); }
 /* 検索の絞り込み。検索バーの下に並べる */
-.filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 4px 12px; }
+/* 絞り込みは1行に並べ、入りきらなければ横にスクロールする（折り返すと結果が下に押し出される） */
+.filters {
+  display: flex;
+  gap: 6px;
+  margin: 0 -16px 12px;
+  padding: 2px 20px; /* 上下はキーボードで操作したときの枠のぶん、左右は画面の端まで流す */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.filters::-webkit-scrollbar { display: none; }
 .filter {
   position: relative;
+  flex: none;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
   gap: 4px;
   min-height: 36px;
-  padding: 0 14px;
+  padding: 0 12px;
   border: 0;
   border-radius: 999px;
   color: var(--ink);
@@ -281,14 +292,16 @@ button { cursor: pointer; }
   font-size: var(--fs-sm);
   font-weight: 600;
 }
+/* 札全体に透明な select を重ねる。押すと選択肢の一覧が開く */
 .filter select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
   appearance: none;
   border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  padding: 0 18px 0 0;
-  margin-right: -18px; /* 矢印のアイコンを select の上に重ね、押せる範囲を広げる */
+  font-size: 16px; /* 16px 未満だと、iPhone で押したときに画面が拡大される */
+  cursor: pointer;
 }
 .filter .icon { pointer-events: none; }
 /* 選んでいるときは、すりガラスの照りやにじみを付けずに塗る（白い照りが上に残ると、塗りがずれて見える） */

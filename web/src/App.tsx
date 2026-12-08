@@ -12,7 +12,7 @@ import {
   type YearCount,
 } from "./api";
 import { Icon, type IconName } from "./icons";
-import { Grid, PageTitle, type OnOpen } from "./parts";
+import { FilterSelect, Grid, PageTitle, type OnOpen } from "./parts";
 import { PeoplePage } from "./People";
 import { formatEta, useProcessing, type Processing } from "./processing";
 import { Viewer } from "./Viewer";
@@ -270,37 +270,35 @@ function SearchPage({
         </label>
       </form>
       <div className="filters" role="group" aria-label="絞り込み">
-        <label className={`filter glass${filters.year != null ? " on" : ""}`}>
-          <select
-            value={filters.year ?? ""}
-            onChange={(e) => setFilters({ ...filters, year: e.target.value ? Number(e.target.value) : null })}
-            aria-label="写真の年"
+        <FilterSelect
+          on={filters.year != null}
+          label={filters.year != null ? `${filters.year}年` : "すべての年"}
+          value={filters.year ?? ""}
+          onChange={(v) => setFilters({ ...filters, year: v ? Number(v) : null })}
+          ariaLabel="写真の年"
+        >
+          <option value="">すべての年</option>
+          {years.map((y) => (
+            <option key={y.year} value={y.year}>
+              {y.year}年（{y.count.toLocaleString()}枚）
+            </option>
+          ))}
+        </FilterSelect>
+        {people.length > 0 && (
+          <FilterSelect
+            on={filters.person != null}
+            label={people.find((p) => p.id === filters.person)?.name ?? "すべての人"}
+            value={filters.person ?? ""}
+            onChange={(v) => setFilters({ ...filters, person: v ? Number(v) : null })}
+            ariaLabel="写っている人"
           >
-            <option value="">すべての年</option>
-            {years.map((y) => (
-              <option key={y.year} value={y.year}>
-                {y.year}年（{y.count.toLocaleString()}枚）
+            <option value="">すべての人</option>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
               </option>
             ))}
-          </select>
-          <Icon name="down" size={16} />
-        </label>
-        {people.length > 0 && (
-          <label className={`filter glass${filters.person != null ? " on" : ""}`}>
-            <select
-              value={filters.person ?? ""}
-              onChange={(e) => setFilters({ ...filters, person: e.target.value ? Number(e.target.value) : null })}
-              aria-label="写っている人"
-            >
-              <option value="">すべての人</option>
-              {people.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-            <Icon name="down" size={16} />
-          </label>
+          </FilterSelect>
         )}
         <button
           type="button"

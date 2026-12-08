@@ -1,4 +1,6 @@
+import type { ReactNode } from "react";
 import type { Image } from "./api";
+import { Icon } from "./icons";
 
 export type OnOpen = (images: Image[], index: number) => void;
 
@@ -24,5 +26,33 @@ export function Grid({ images, onOpen }: { images: Image[]; onOpen: OnOpen }) {
         </button>
       ))}
     </div>
+  );
+}
+
+// 絞り込みの札。札には選んだ値だけを出し（幅を取らない）、押すと透明な select の一覧が開く。
+// select をそのまま見せると、いちばん長い選択肢（「2024年（14,802枚）」など）の幅になってしまう
+export function FilterSelect({
+  on,
+  label,
+  value,
+  onChange,
+  ariaLabel,
+  children,
+}: {
+  on: boolean;
+  label: string;
+  value: string | number;
+  onChange: (value: string) => void;
+  ariaLabel: string;
+  children: ReactNode;
+}) {
+  return (
+    <label className={`filter glass${on ? " on" : ""}`}>
+      <span className="filter-label">{label}</span>
+      <Icon name="down" size={16} />
+      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={ariaLabel}>
+        {children}
+      </select>
+    </label>
   );
 }
