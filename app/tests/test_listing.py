@@ -3,22 +3,9 @@
 import uuid
 from datetime import datetime, timedelta, timezone
 
-import psycopg
 import pytest
 
-from vsl import db, listing
-
-
-@pytest.fixture
-def conn():
-    try:
-        c = db.connect()
-    except psycopg.OperationalError:
-        pytest.skip("PostgreSQL に接続できません")
-    db.migrate(c)
-    c.execute("CREATE TEMP TABLE images (LIKE public.images INCLUDING ALL)")  # 本物のデータに触れない
-    yield c
-    c.close()
+from vsl import listing
 
 
 def _insert(conn, name, taken_at, created_at):

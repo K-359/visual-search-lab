@@ -1,0 +1,61 @@
+# push と PR のたびに、Python のテストと web のビルドを動かす。デプロイはしない（AWS には触れない）
+# アクションはコミットのハッシュで固定する（タグは付け替えられるため）
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    name: app のテスト
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      # Compose と同じイメージ。パスワードは CI の中だけの使い捨て
+      postgres:
+        image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+        env:
+          POSTGRES_USER: vsl
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: vsl
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U vsl"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 15
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PASSWORD: ci-only
+      VSL_REQUIRE_DB: "1" # PostgreSQL のテストを飛ばさずに失敗させる
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # ml（torch など数GB）は入れない。torch を使う2件だけ飛ばされる
+      - run: uv run --project app --locked pytest app/tests -q
+
+  web:
+    name: web のビルド
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build # 型チェック（tsc -b）と vite のビルド

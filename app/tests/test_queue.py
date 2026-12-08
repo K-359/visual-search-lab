@@ -5,23 +5,10 @@
 
 import uuid
 
-import psycopg
 import pytest
 
-from vsl import db, queue
+from vsl import queue
 from vsl.config import get_settings
-
-
-@pytest.fixture
-def conn():
-    try:
-        c = db.connect()
-    except psycopg.OperationalError:
-        pytest.skip("PostgreSQL に接続できません")
-    db.migrate(c)
-    c.execute("CREATE TEMP TABLE images (LIKE public.images INCLUDING ALL)")  # 本物のデータに触れない
-    yield c
-    c.close()
 
 
 def _insert(conn, n=1):
