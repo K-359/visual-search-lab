@@ -145,7 +145,8 @@ function SearchPage({
   const [years, setYears] = useState<YearCount[]>([]);
   const [results, setResults] = useState<Image[] | null>(null);
   const [place, setPlace] = useState<PlaceHit | null>(null);
-  const [people, setPeople] = useState<Person[]>([]);
+  // 届くまでは null。そのあいだもボタンは出しておき、0人と分かったら消す（後から出てずれないように）
+  const [people, setPeople] = useState<Person[] | null>(null);
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -284,16 +285,16 @@ function SearchPage({
             </option>
           ))}
         </FilterSelect>
-        {people.length > 0 && (
+        {(people == null || people.length > 0) && (
           <FilterSelect
             on={filters.person != null}
-            label={people.find((p) => p.id === filters.person)?.name ?? "すべての人"}
+            label={people?.find((p) => p.id === filters.person)?.name ?? "すべての人"}
             value={filters.person ?? ""}
             onChange={(v) => setFilters({ ...filters, person: v ? Number(v) : null })}
             ariaLabel="写っている人"
           >
             <option value="">すべての人</option>
-            {people.map((p) => (
+            {(people ?? []).map((p) => (
               <option key={p.id} value={p.id}>
                 {p.name}
               </option>
