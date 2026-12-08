@@ -279,8 +279,22 @@ button { cursor: pointer; }
   margin-right: -18px; /* 矢印のアイコンを select の上に重ね、押せる範囲を広げる */
 }
 .filter .icon { pointer-events: none; }
-.filter.on { background: var(--accent); color: var(--on-accent); }
-.filter.on::before { display: none; } /* すりガラスの光沢を消す */
+/* 選んでいるときは、すりガラスの照りやにじみを付けずに塗る（白い照りが上に残ると、塗りがずれて見える） */
+.filter.on {
+  background: var(--accent);
+  color: var(--on-accent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.18);
+}
+.filter.on::before { display: none; }
+/* 年の select の枠は出さず、キーボードで操作したときだけ札の外側に出す。
+   iPhone の Safari は指で押しても :focus-visible になり、一瞬四角い枠が出るので、指で操作する端末では出さない */
+.filter select:focus { outline: none; }
+.filter:has(select:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (hover: none) {
+  .filter:has(select:focus-visible) { outline: none; }
+}
 /* 「似た写真」の元の写真。検索バーの下に出す */
 .similar-head {
   display: flex;
