@@ -565,3 +565,60 @@ button { cursor: pointer; }
   font-weight: 700;
 }
 .name-save:disabled { opacity: 0.45; }
+
+/* 人のページの「写真」「顔を確かめる」の切り替え */
+.segmented {
+  display: flex;
+  gap: 4px;
+  margin: 0 0 12px;
+  padding: 3px;
+  border-radius: 999px;
+  background: var(--press);
+}
+.segmented button {
+  flex: 1;
+  min-height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+.segmented button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 3px rgb(0 0 0 / 0.12); }
+
+/* 外す顔を選ぶ。選んだ顔は暗くして、右上に印を付ける */
+.face-pick { position: relative; padding: 0; border: 0; background: none; }
+.face-pick .face { transition: opacity 0.15s, transform 0.15s; }
+.face-pick.picked .face { opacity: 0.45; transform: scale(0.9); }
+.face-check {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+}
+.face-check .icon { stroke-width: 3; }
+/* 選んだ顔を外すバー。画面の下は処理中の表示と重なるので、上に貼り付ける */
+.pick-bar {
+  position: sticky;
+  top: calc(var(--safe-t) + 8px);
+  margin: 0 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 8px 8px 18px;
+  border-radius: 999px;
+  box-shadow: var(--lg-edge), var(--lg-shadow);
+  font-weight: 600;
+  z-index: 40;
+}
+.pick-bar .name-save { background: var(--danger); }
+.plain-danger { margin-top: 24px; min-height: 48px; border-radius: var(--r-group); background: var(--surface); }

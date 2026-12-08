@@ -179,21 +179,24 @@ function ClusterPage({
   );
 }
 
-// 名前を付けた人の写真（写真の日付の新しい順）
+// 名前を付けた人の写真（写真の日付の新しい順）。名前を変える・顔を確かめて外す・名前を消す
 function PersonPage({ id, onOpen, onBack }: { id: number; onOpen: OnOpen; onBack: () => void }) {
+  const [personId, setPersonId] = useState(id); // まとめたら、まとめた先の人になる
   const [name, setName] = useState("");
   const [images, setImages] = useState<Image[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [next, setNext] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+  const [reviewing, setReviewing] = useState(false);
   const sentinel = useRef<HTMLDivElement>(null);
 
   const load = useCallback(
     async (offset: number) => {
       setLoading(true);
       try {
-        const res = await api.personImages(id, offset);
+        const res = await api.personImages(personId, offset);
         setName(res.person.name);
         setTotal(res.total);
         setImages((prev) => (offset ? [...prev, ...res.images] : res.images));
@@ -204,28 +207,50 @@ function PersonPage({ id, onOpen, onBack }: { id: number; onOpen: OnOpen; onBack
         setLoading(false);
       }
     },
-    [id],
+    [personId],
   );
 
   useEffect(() => {
-    load(0);
-  }, [load]);
+    if (!reviewing) load(0);
+  }, [load, reviewing]);
 
   useEffect(() => {
     const el = sentinel.current;
-    if (!el || next == null || loading) return;
+    if (reviewing || !el || next == null || loading) return;
     const io = new IntersectionObserver((entries) => entries[0].isIntersecting && load(next), { rootMargin: "800px" });
     io.observe(el);
     return () => io.disconnect();
-  }, [next, loading, load]);
+  }, [next, loading, load, reviewing]);
 
   const rename = async () => {
     const to = prompt("新しい名前", name)?.trim();
     if (!to || to === name) return;
+    setError("");
     try {
-      setName((await api.renamePerson(id, to)).name);
+      let res = await api.renamePerson(personId, to);
+      if (res.conflict) {
+        if (!confirm(`「${to}」という人がすでにいます。「${name}」の顔を「${to}」にまとめますか？`)) return;
+        res = await api.renamePerson(personId, to, true);
+      }
+      if (!res.conflict) {
+        setName(res.name);
+        if (res.id !== personId) {
+          setNote(`「${to}」にまとめました`);
+          setPersonId(res.id);
+        }
+      }
     } catch (err) {
       setError(`名前を変えられませんでした（${(err as Error).message}）`);
+    }
+  };
+
+  const remove = async () => {
+    if (!confirm(`「${name}」の名前を消しますか？\n顔は名前のない状態に戻ります。写真は消えません。`)) return;
+    try {
+      await api.deletePerson(personId);
+      onBack();
+    } catch (err) {
+      setError(`名前を消せませんでした（${(err as Error).message}）`);
     }
   };
 
@@ -240,11 +265,125 @@ function PersonPage({ id, onOpen, onBack }: { id: number; onOpen: OnOpen; onBack
           </button>
         )}
       </div>
+      {note && <p className="note">{note}</p>}
       {error && <p className="error">{error}</p>}
-      <Grid images={images} onOpen={onOpen} />
-      <div ref={sentinel} className="sentinel">
-        {loading && <span className="spinner" aria-label="読み込み中" />}
+      <div className="segmented" role="tablist" aria-label="表示">
+        <button role="tab" aria-selected={!reviewing} className={!reviewing ? "on" : ""} onClick={() => setReviewing(false)}>
+          写真
+        </button>
+        <button role="tab" aria-selected={reviewing} className={reviewing ? "on" : ""} onClick={() => setReviewing(true)}>
+          顔を確かめる
+        </button>
       </div>
+      {reviewing ? (
+        <FaceReview personId={personId} name={name} onChanged={() => setNote("")} />
+      ) : (
+        <>
+          <Grid images={images} onOpen={onOpen} />
+          <div ref={sentinel} className="sentinel">
+            {loading && <span className="spinner" aria-label="読み込み中" />}
+          </div>
+          {name && next == null && !loading && (
+            <button className="row-button danger-text plain-danger" onClick={remove}>
+              名前を消す
+            </button>
+          )}
+        </>
+      )}
     </section>
+  );
+}
+
+// その人に結び付いた顔を並べ、違う人の顔を選んで外す。自動で結び付けた顔・小さい顔が先に並ぶ
+function FaceReview({ personId, name, onChanged }: { personId: number; name: string; onChanged: () => void }) {
+  const [faces, setFaces] = useState<{ id: number; url: string; auto: boolean }[]>([]);
+  const [total, setTotal] = useState(0);
+  const [next, setNext] = useState<number | null>(null);
+  const [picked, setPicked] = useState<Set<number>>(new Set());
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const load = useCallback(
+    async (offset: number) => {
+      try {
+        const res = await api.personFaces(personId, offset);
+        setFaces((prev) => (offset ? [...prev, ...res.faces] : res.faces));
+        setTotal(res.total);
+        setNext(res.next);
+      } catch (err) {
+        setError(`読み込めませんでした（${(err as Error).message}）`);
+      }
+    },
+    [personId],
+  );
+
+  useEffect(() => {
+    load(0);
+  }, [load]);
+
+  const toggle = (faceId: number) =>
+    setPicked((prev) => {
+      const s = new Set(prev);
+      if (s.has(faceId)) s.delete(faceId);
+      else s.add(faceId);
+      return s;
+    });
+
+  const removePicked = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await api.removeFaces(personId, [...picked]);
+      setFaces((prev) => prev.filter((f) => !picked.has(f.id)));
+      setTotal((t) => t - res.removed);
+      setMessage(`${res.removed}個の顔を「${name}」から外しました`);
+      setPicked(new Set());
+      onChanged();
+    } catch (err) {
+      setError(`外せませんでした（${(err as Error).message}）`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <p className="note">
+        {message || `違う人の顔を選んで外してください（全部で ${total.toLocaleString()}個）。外した顔は、あとから自動でこの人に戻りません。`}
+      </p>
+      {error && <p className="error">{error}</p>}
+      {picked.size > 0 && (
+        <div className="pick-bar glass">
+          <span>{picked.size}個を選んでいます</span>
+          <button className="name-save" onClick={removePicked} disabled={busy}>
+            {busy ? "外しています…" : "この人ではない"}
+          </button>
+        </div>
+      )}
+      <div className="faces small">
+        {faces.map((f) => (
+          <button
+            key={f.id}
+            className={`face-pick${picked.has(f.id) ? " picked" : ""}`}
+            onClick={() => toggle(f.id)}
+            aria-pressed={picked.has(f.id)}
+            aria-label={f.auto ? "自動で結び付けた顔" : "顔"}
+          >
+            <FaceImage url={f.url} />
+            {picked.has(f.id) && (
+              <span className="face-check" aria-hidden="true">
+                <Icon name="close" size={14} />
+              </span>
+            )}
+          </button>
+        ))}
+      </div>
+      {next != null && (
+        <button className="row-button" onClick={() => load(next)}>
+          もっと見る
+        </button>
+      )}
+    </>
   );
 }

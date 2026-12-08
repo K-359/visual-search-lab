@@ -321,17 +321,47 @@ def search(
     year: Annotated[int | None, Query(ge=1900, le=2100)] = None,
     no_screenshots: bool = False,
     no_place: bool = False,
+    no_person: bool = False,
 ) -> dict:
-    """q に都道府県・州・国の名前があれば、その場所の写真を上に並べる（ADR 0024）。no_place で読まない。"""
+    """q に都道府県・州・国の名前があれば、その場所の写真を上に並べる（ADR 0024）。no_place で読まない。
+
+    q に名前を付けた人の名前があれば、その人が写っている写真を上に並べる（ADR 0025）。no_person で読まない。
+    名前は Embedding に渡す言葉から除く。名前だけなら、その人の写真を新しい順に返す。
+    """
     t = time.perf_counter()
+    person = None
+    if not no_person:
+        with _conn() as conn:
+            person = people.find_in_query(conn, q)
+            person_ids = people.image_ids(conn, person.id) if person else []
+    filters = vectors.Filters(year, no_screenshots)
+    if person is not None and not person.rest:
+        return _person_only(person, person_ids, limit, filters, t)
+    text = person.rest if person is not None else q
     try:
-        res = state["http"].post("/embed", json={"texts": [q]})
+        res = state["http"].post("/embed", json={"texts": [text]})
         res.raise_for_status()
     except httpx.HTTPError:
         raise HTTPException(503, "クエリのEmbeddingを作れませんでした（query-embedder を確認してください）") from None
     body = res.json()
-    place = None if no_place else places.find_in_query(q)
-    return _search_vector(body["vectors"][0], body["info"], limit, vectors.Filters(year, no_screenshots), t, place)
+    place = None if no_place else places.find_in_query(text)
+    who = (person, person_ids) if person is not None else None
+    return _search_vector(body["vectors"][0], body["info"], limit, filters, t, place, who)
+
+
+def _person_only(person: people.PersonQuery, ids: list, limit: int, filters: vectors.Filters, t: float) -> dict:
+    """名前だけで探したとき。その人の写真を、写真の日付の新しい順に返す（年・スクショの絞り込みも効かせる）。"""
+    with _conn() as conn:
+        rows = people.filtered_images(conn, person.id, filters.year, filters.no_screenshots, limit)
+        total = len(ids)
+    return {
+        "results": [_image_out(r) for r in rows],
+        "place": None,
+        "person": {"id": person.id, "name": person.name, "count": total},
+        "indexed": True,
+        "took_ms": round((time.perf_counter() - t) * 1000),
+        "embed_ms": 0,
+    }
 
 
 MAX_QUERY_IMAGE_BYTES = 50 * 1024 * 1024
@@ -369,10 +399,12 @@ def _search_vector(
     filters: vectors.Filters,
     t: float,
     place: places.PlaceQuery | None = None,
+    person: tuple[people.PersonQuery, list] | None = None,
 ) -> dict:
     """クエリのベクトルで探す。t は受け付けた時刻（perf_counter）。
 
-    place があれば、その場所の結果を先に、残りを後に並べる。位置情報のない写真も出るよう、絞り込みにはしない。
+    人・場所があれば「人と場所の両方」→「人」→「場所」→ 残り、の順に並べる。
+    位置情報のない写真や、顔の小さい写真も出るよう、絞り込みにはしない。
     """
     embed_ms = (time.perf_counter() - t) * 1000
     qc = state["qdrant"]
@@ -381,16 +413,31 @@ def _search_vector(
     if target is not None and target != expected:
         # モデルや前処理が違うベクトル同士を比べても意味がない
         raise HTTPException(503, f"検索用のモデル（{expected}）とインデックス（{target}）が一致しません")
-    hits = vectors.search(qc, vector, limit, filters)
-    place_out = None
-    if place is not None:
-        local = vectors.search(qc, vector, limit, dataclasses.replace(filters, place=(place.field, place.value)))
-        seen = {h[0] for h in local}
-        hits = (local + [h for h in hits if h[0] not in seen])[:limit]
-        place_out = {"name": place.value, "word": place.word, "count": len(local)}
+    place_f = (place.field, place.value) if place is not None else None
+    ids = tuple(str(i) for i in person[1]) if person is not None else None
+    passes: list[tuple[str, vectors.Filters]] = []
+    if ids and place_f is not None:
+        passes.append(("both", dataclasses.replace(filters, place=place_f, ids=ids)))
+    if ids:
+        passes.append(("person", dataclasses.replace(filters, ids=ids)))
+    if place_f is not None:
+        passes.append(("place", dataclasses.replace(filters, place=place_f)))
+    passes.append(("all", filters))
+    counts: dict[str, int] = {}
+    hits: list[tuple[uuid.UUID, float]] = []
+    seen: set[uuid.UUID] = set()
+    for name, f in passes:
+        found = vectors.search(qc, vector, limit, f)
+        counts[name] = len(found)
+        hits += [h for h in found if h[0] not in seen]
+        seen.update(h[0] for h in found)
+    hits = hits[:limit]
+    place_out = {"name": place.value, "word": place.word, "count": counts.get("place", 0)} if place is not None else None
+    person_out = {"id": person[0].id, "name": person[0].name, "count": counts.get("person", 0)} if person is not None else None
     return {
         "results": _hits_out(hits),
         "place": place_out,
+        "person": person_out,
         "indexed": target is not None,
         "took_ms": round((time.perf_counter() - t) * 1000),
         "embed_ms": round(embed_ms),
@@ -437,6 +484,14 @@ class PersonName(BaseModel):
     name: str = Field(min_length=1, max_length=50, pattern=r"\S")
 
 
+class Rename(PersonName):
+    merge: bool = False  # 同じ名前の人がいれば、その人にまとめる
+
+
+class FaceIds(BaseModel):
+    face_ids: list[int] = Field(min_length=1, max_length=500)
+
+
 class NewPerson(PersonName):
     cluster: int = Field(ge=1)
 
@@ -477,15 +532,52 @@ def create_person(body: NewPerson) -> dict:
 
 
 @app.patch("/api/people/{person_id}")
-def rename_person(person_id: int, body: PersonName) -> dict:
+def rename_person(person_id: int, body: Rename) -> dict:
+    """名前を変える。同じ名前の人がいれば 409。merge なら、その人にまとめる（この人は消える）。"""
     with _conn() as conn:
         try:
-            row = people.rename(conn, person_id, body.name)
+            row = people.rename(conn, person_id, body.name, merge=body.merge)
         except people.NameTaken:
             raise HTTPException(409, "同じ名前の人がいます") from None
     if not row:
         raise HTTPException(404, "この人は見つかりません")
     return {"id": row["id"], "name": row["name"]}
+
+
+@app.delete("/api/people/{person_id}")
+def delete_person(person_id: int) -> dict:
+    """名前を消す。顔は名前のない状態に戻る。"""
+    with _conn() as conn:
+        if not people.delete_person(conn, person_id):
+            raise HTTPException(404, "この人は見つかりません")
+    return {"id": person_id, "deleted": True}
+
+
+@app.get("/api/people/{person_id}/faces")
+def person_faces(
+    person_id: int,
+    limit: Annotated[int, Query(ge=1, le=200)] = 60,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict:
+    """その人に結び付いた顔（自動で結び付けた顔、小さい顔から）。間違いを外すときに使う。"""
+    with _conn() as conn:
+        if not people.get_person(conn, person_id):
+            raise HTTPException(404, "この人は見つかりません")
+        rows, total = people.person_faces(conn, person_id, limit, offset)
+    nxt = offset + len(rows)
+    return {
+        "faces": [{"id": r["id"], "url": _face_url(r["id"]), "auto": r["assigned_by"] == "auto"} for r in rows],
+        "total": total,
+        "next": nxt if nxt < total else None,
+    }
+
+
+@app.post("/api/people/{person_id}/faces/remove")
+def remove_person_faces(person_id: int, body: FaceIds) -> dict:
+    """「この人ではない」顔を外す。自動で結び付けるときも、この人には戻さない。"""
+    with _conn() as conn:
+        n = people.remove_faces(conn, person_id, body.face_ids)
+    return {"removed": n}
 
 
 @app.get("/api/people/{person_id}/images")

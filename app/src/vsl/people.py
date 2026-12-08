@@ -7,6 +7,8 @@
 from __future__ import annotations
 
 import io
+import re
+from dataclasses import dataclass
 
 import psycopg
 from PIL import Image
@@ -24,6 +26,35 @@ _BEST2 = "f2.size_px * f2.score DESC, f2.id"
 
 class NameTaken(ValueError):
     pass
+
+
+# --- 検索の言葉から名前を読む ----------------------------------------------------
+
+# 名前のあとに付きやすい呼び方。Embedding に渡す言葉からは、名前と一緒に除く
+_HONORIFIC = r"(?:さん|ちゃん|くん|君|さま|様)?(?:の|と|が|は)?"
+
+
+@dataclass(frozen=True)
+class PersonQuery:
+    id: int
+    name: str
+    rest: str  # 名前を除いた言葉（Embedding に渡す）。空なら名前だけで探している
+
+
+def find_in_query(conn, q: str) -> PersonQuery | None:
+    """q に含まれる、名前を付けた人のうち、いちばん長い名前を返す。"""
+    hits = [r for r in conn.execute("SELECT id, name FROM people").fetchall() if r["name"] in q]
+    if not hits:
+        return None
+    best = max(hits, key=lambda r: (len(r["name"]), -r["id"]))
+    rest = re.sub(re.escape(best["name"]) + _HONORIFIC, " ", q, count=1)
+    return PersonQuery(best["id"], best["name"], " ".join(rest.split()))
+
+
+def image_ids(conn, person_id: int) -> list:
+    """その人が写っている写真の ID（Qdrant の点の ID と同じ）。"""
+    rows = conn.execute("SELECT DISTINCT image_id FROM faces WHERE person_id = %s", (person_id,)).fetchall()
+    return [r["image_id"] for r in rows]
 
 
 def list_people(conn) -> list[dict]:
@@ -79,13 +110,75 @@ def name_cluster(conn, cluster: int, name: str) -> tuple[dict, int]:
     return person, n
 
 
-def rename(conn, person_id: int, name: str) -> dict | None:
+def rename(conn, person_id: int, name: str, merge: bool = False) -> dict | None:
+    """名前を変える。同じ名前の人がいれば、merge のときはその人にまとめ（この人は消える）、そうでなければ NameTaken。"""
+    name = name.strip()
+    other = conn.execute("SELECT id, name FROM people WHERE name = %s AND id <> %s", (name, person_id)).fetchone()
+    if other:
+        if not merge:
+            raise NameTaken(name)
+        return merge_into(conn, person_id, other["id"])
     try:
-        return conn.execute(
-            "UPDATE people SET name = %s WHERE id = %s RETURNING id, name", (name.strip(), person_id)
-        ).fetchone()
+        return conn.execute("UPDATE people SET name = %s WHERE id = %s RETURNING id, name", (name, person_id)).fetchone()
     except psycopg.errors.UniqueViolation:
         raise NameTaken(name) from None
+
+
+def merge_into(conn, person_id: int, into_id: int) -> dict | None:
+    """person_id の顔を into_id に移し、person_id を消す。"""
+    with conn.transaction():
+        if not conn.execute("SELECT 1 FROM people WHERE id = %s", (person_id,)).fetchone():
+            return None
+        conn.execute("UPDATE faces SET person_id = %s WHERE person_id = %s", (into_id, person_id))
+        # 「この人ではない」は、まとめた先の人にも引き継ぐ
+        conn.execute(
+            "INSERT INTO face_not_person (face_id, person_id) SELECT face_id, %s FROM face_not_person"
+            " WHERE person_id = %s ON CONFLICT DO NOTHING",
+            (into_id, person_id),
+        )
+        conn.execute("DELETE FROM face_not_person WHERE person_id = %s", (person_id,))
+        conn.execute("DELETE FROM people WHERE id = %s", (person_id,))
+        return conn.execute("SELECT id, name FROM people WHERE id = %s", (into_id,)).fetchone()
+
+
+def delete_person(conn, person_id: int) -> bool:
+    """名前を消す。顔は名前のない状態に戻る（次にまとめ直したときに、名前のない顔として出る）。"""
+    with conn.transaction():
+        conn.execute(
+            "UPDATE faces SET person_id = NULL, assigned_by = NULL, cluster = NULL WHERE person_id = %s", (person_id,)
+        )
+        conn.execute("DELETE FROM face_not_person WHERE person_id = %s", (person_id,))  # 外部キーでも消えるが明示する
+        return conn.execute("DELETE FROM people WHERE id = %s", (person_id,)).rowcount == 1
+
+
+def person_faces(conn, person_id: int, limit: int, offset: int) -> tuple[list[dict], int]:
+    """その人に結び付いた顔。間違いを見つけやすいよう、自動で結び付けた顔、小さい・自信のない顔から並べる。"""
+    total = conn.execute("SELECT count(*) AS n FROM faces WHERE person_id = %s", (person_id,)).fetchone()["n"]
+    rows = conn.execute(
+        """
+        SELECT f.id, f.assigned_by FROM faces f WHERE f.person_id = %s
+        ORDER BY (f.assigned_by = 'auto') DESC, f.size_px * f.score, f.id LIMIT %s OFFSET %s
+        """,
+        (person_id, limit, offset),
+    ).fetchall()
+    return rows, total
+
+
+def remove_faces(conn, person_id: int, face_ids: list[int]) -> int:
+    """「この人ではない」顔を外す。自動で結び付けるときに、同じ人へは戻さない。"""
+    with conn.transaction():
+        removed = [r["id"] for r in conn.execute(
+            "UPDATE faces SET person_id = NULL, assigned_by = NULL, cluster = NULL"
+            " WHERE person_id = %s AND id = ANY(%s) RETURNING id",
+            (person_id, face_ids),
+        ).fetchall()]
+        if removed:
+            conn.execute(
+                "INSERT INTO face_not_person (face_id, person_id) SELECT unnest(%s::bigint[]), %s"
+                " ON CONFLICT DO NOTHING",
+                (removed, person_id),
+            )
+    return len(removed)
 
 
 def get_person(conn, person_id: int) -> dict | None:
@@ -106,6 +199,21 @@ def person_images(conn, person_id: int, limit: int, offset: int) -> tuple[list[d
         (person_id, limit, offset),
     ).fetchall()
     return rows, total
+
+
+def filtered_images(conn, person_id: int, year: int | None, no_screenshots: bool, limit: int) -> list[dict]:
+    """名前だけで探したときの結果。その人の写真を新しい順に、年・スクショの絞り込みを効かせて返す。"""
+    where = ["i.id IN (SELECT image_id FROM faces WHERE person_id = %s)", "i.status = 'indexed'"]
+    params: list = [person_id]
+    if year is not None:
+        where.append(f"extract(year FROM {PHOTO_DATE}) = %s")
+        params.append(year)
+    if no_screenshots:
+        where.append("i.is_screenshot IS NOT TRUE")
+    params.append(limit)
+    return conn.execute(
+        f"SELECT i.* FROM images i WHERE {' AND '.join(where)} ORDER BY {PHOTO_DATE} DESC, i.id LIMIT %s", params
+    ).fetchall()
 
 
 def face_for_crop(conn, face_id: int) -> dict | None:
