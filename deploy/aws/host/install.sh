@@ -47,6 +47,9 @@ aws ecr get-login-password --region "$REGION" | docker login --username AWS --pa
 compose=(docker compose --project-name vsl --env-file release.env -f compose.yaml -f compose.aws.yaml --profile ml)
 "${compose[@]}" pull --quiet
 "${compose[@]}" up -d --remove-orphans
+# 動いているコンテナが使っていないイメージを消す。消さないと、ml のイメージ（6.5GB、上の層は共有）がデプロイのたびに /data にたまる。
+# 前の版に戻すときは、ECR から取り直す（直近5個が残っている）
+docker image prune --all --force | tail -1
 docker logout "$ECR_REGISTRY" >/dev/null
 ln -sfn "$REL" /opt/vsl/current
 
