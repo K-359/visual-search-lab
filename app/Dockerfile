@@ -15,9 +15,17 @@ COPY pyproject.toml uv.lock ./
 
 FROM base AS app
 RUN uv sync --locked --no-dev --no-install-project
+# 顔の検出（YuNet、MIT）とベクトル（SFace、Apache-2.0）の重み（ADR 0025）。OpenCV Zoo のコミットとチェックサムで固定する
+# --chmod は ADD が作るディレクトリにも付くので、ディレクトリは先に作っておく
+RUN mkdir -p /app/models/faces
+ARG OPENCV_ZOO=https://media.githubusercontent.com/media/opencv/opencv_zoo/48b10fa505aeb51fbd127fc60a5c660040e823b7/models
+ADD --chmod=644 --checksum=sha256:8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4 \
+    ${OPENCV_ZOO}/face_detection_yunet/face_detection_yunet_2023mar.onnx /app/models/faces/
+ADD --chmod=644 --checksum=sha256:0ba9fbfa01b5270c96627c4ef784da859931e02f04419c829e83484087c34e79 \
+    ${OPENCV_ZOO}/face_recognition_sface/face_recognition_sface_2021dec.onnx /app/models/faces/
 COPY src ./src
 RUN uv sync --locked --no-dev
-ENV PATH=/app/.venv/bin:$PATH
+ENV PATH=/app/.venv/bin:$PATH FACE_MODEL_DIR=/app/models/faces
 USER vsl
 
 FROM base AS ml

@@ -13,3 +13,6 @@ services:
   thumbnailer:
     volumes: !override
       - ../../.data/storage:/data/storage
+  faces:
+    volumes: !override
+      - ../../.data/storage:/data/storage

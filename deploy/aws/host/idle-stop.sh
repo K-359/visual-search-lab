@@ -8,15 +8,16 @@
 #   3. tailnet に GPU機（vsl-gpu*）がオンラインでいない（indexer は API を通さないため）
 #   4. 未処理のサムネイル（received）がない
 #   5. CPU機の indexer が動いていて、インデックス待ち（thumbnailed）が残っている、ではない（ADR 0021）
-#   6. バックアップが動いていない
-#   7. /run/vsl-keep-awake がない（`sudo touch /run/vsl-keep-awake` で一時的に止めないようにできる。再起動で消える）
+#   6. faces が動いていて、顔を探していない写真が残っている、ではない（ADR 0025）
+#   7. バックアップが動いていない
+#   8. /run/vsl-keep-awake がない（`sudo touch /run/vsl-keep-awake` で一時的に止めないようにできる。再起動で消える）
 #
 # 調べられなかった項目（コンテナが動いていないなど）は「使われていない」として扱う。
 # 途中で止まっても、キューは次の起動で続きから処理される。止め忘れの費用の方を重く見る。
 # 止める直前に PostgreSQL をバックアップする（最後に使ったときの変更を、次の起動まで待たずに残す）。
 #
 # Web 画面から停止を頼まれたとき（ADR 0020）は、vsl-stop-request.path が --requested で実行する。
-# 頼まれているので 1・2・4 は見ず、3・5・6・7 だけを見る。結果は /run/vsl-control/result に書き、api が画面に出す。
+# 頼まれているので 1・2・4 は見ず、3・5・6・7・8 だけを見る。結果は /run/vsl-control/result に書き、api が画面に出す。
 #
 #   vsl-idle-stop --dry-run     # 判断だけ出して、止めない
 #   vsl-idle-stop --requested   # Web 画面からの停止の依頼として判断する
@@ -71,6 +72,11 @@ fi
 if [ "$(docker inspect -f '{{.State.Running}}' vsl-indexer-1 2>/dev/null)" = true ]; then
   pending="$(docker exec vsl-postgres-1 psql -U vsl -d vsl -tAc "SELECT count(*) FROM images WHERE status = 'thumbnailed'" 2>/dev/null || echo 0)"
   [ "${pending:-0}" -gt 0 ] && busy "インデックスを作成中、残り $pending 枚"
+fi
+
+if [ "$(docker inspect -f '{{.State.Running}}' vsl-faces-1 2>/dev/null)" = true ]; then
+  faces="$(docker exec vsl-postgres-1 psql -U vsl -d vsl -tAc "SELECT count(*) FROM images WHERE faces_at IS NULL AND status IN ('thumbnailed', 'indexed')" 2>/dev/null || echo 0)"
+  [ "${faces:-0}" -gt 0 ] && busy "顔を探している、残り $faces 枚"
 fi
 
 systemctl is-active --quiet vsl-backup.service && busy "バックアップ中"
