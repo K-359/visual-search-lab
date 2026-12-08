@@ -33,6 +33,10 @@ function filterParams(p: URLSearchParams, f: Filters) {
 }
 export type Cursor = string; // 一覧の続きを取るための値（中身は API が決める）
 export type Status = { counts: Record<Image["status"], number>; total: number };
+// ピープル（ADR 0025）。cover_url・url は顔の切り抜き
+export type Person = { id: number; name: string; photos: number | null; cover_url: string | null };
+export type FaceCluster = { cluster: number; faces: number; photos: number; cover_url: string | null };
+export type PersonImages = { person: { id: number; name: string }; images: Image[]; total: number; next: number | null };
 export type UploadResult = { name: string; result: "new" | "duplicate" | "error"; error?: string };
 
 // サーバーのインデックスの前処理と同じ長辺の上限（MAX_SIDE）。値を変えたらそろえる
@@ -108,6 +112,25 @@ export const api = {
     p.set("limit", String(params.limit ?? 60));
     return fetch(`/api/images?${p}`).then((r) => json<{ images: Image[]; next: Cursor | null }>(r));
   },
+  // 名前を付けた人と、名前のない顔のまとまり
+  people: () => fetch("/api/people").then((r) => json<{ people: Person[]; clusters: FaceCluster[] }>(r)),
+  clusterFaces: (cluster: number) =>
+    fetch(`/api/people/clusters/${cluster}`).then((r) => json<{ cluster: number; faces: { id: number; url: string }[] }>(r)),
+  // まとまりに名前を付ける。同じ名前の人がいれば、その人に足す
+  namePerson: (cluster: number, name: string) =>
+    fetch("/api/people", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cluster, name }),
+    }).then((r) => json<{ id: number; name: string; added_faces: number }>(r)),
+  renamePerson: (id: number, name: string) =>
+    fetch(`/api/people/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    }).then((r) => json<{ id: number; name: string }>(r)),
+  personImages: (id: number, offset = 0, limit = 120) =>
+    fetch(`/api/people/${id}/images?offset=${offset}&limit=${limit}`).then((r) => json<PersonImages>(r)),
   status: () => fetch("/api/status").then((r) => json<Status>(r)),
   retry: (id: string) => fetch(`/api/images/${id}/retry`, { method: "POST" }).then((r) => json<Image>(r)),
   upload: (files: File[]) => {

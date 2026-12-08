@@ -170,8 +170,8 @@ button { cursor: pointer; }
   position: absolute;
   top: 5px;
   bottom: 5px;
-  left: calc(6px + (100% - 12px) / 4 * var(--i));
-  width: calc((100% - 12px) / 4);
+  left: calc(6px + (100% - 12px) / var(--n) * var(--i));
+  width: calc((100% - 12px) / var(--n));
   border-radius: 999px;
   background: var(--lg-pill);
   box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.35);
@@ -485,3 +485,83 @@ button { cursor: pointer; }
 .viewer-name { color: rgb(255 255 255 / 0.65); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
 /* 前後のボタンは、マウスで使うときだけ出す（iPhone はスワイプで移る） */
 @media (hover: none) { .wide-only { display: none; } }
+
+/* ---------- ピープル（ADR 0025） ---------- */
+
+/* 顔の切り抜きを丸く並べる。顔は写真の主役なので、枠や影は付けない */
+.faces {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(72px, 1fr));
+  gap: 18px 12px;
+  margin: 0 0 8px;
+}
+.faces.small { grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.face-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  min-width: 0;
+}
+.face {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--cell);
+}
+.face img { width: 100%; height: 100%; object-fit: cover; display: block; transition: opacity 0.15s; }
+.face-item:active .face img { opacity: 0.7; }
+.face-name { max-width: 100%; font-weight: 700; font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.face-sub { color: var(--ink-2); font-size: var(--fs-xs); font-variant-numeric: tabular-nums; }
+
+/* 一覧に戻る */
+.back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin: 0 0 4px -6px;
+  padding: 6px 8px 6px 2px;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+}
+.person-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.person-head .page-head { min-width: 0; }
+.text-button { flex: none; margin-top: 12px; padding: 6px 4px; border: 0; background: none; color: var(--accent); font: inherit; font-size: var(--fs-sm); font-weight: 600; }
+
+/* 名前を付ける */
+.name-form { display: flex; gap: 8px; margin: 8px 0; }
+.name-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0.5px solid var(--separator);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-size: 16px; /* iPhone の Safari で 16px 未満だと、入力のときに画面が拡大される */
+}
+.name-input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+.name-save {
+  flex: none;
+  min-height: 48px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-weight: 700;
+}
+.name-save:disabled { opacity: 0.45; }

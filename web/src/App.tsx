@@ -11,13 +11,16 @@ import {
   type YearCount,
 } from "./api";
 import { Icon, type IconName } from "./icons";
+import { Grid, PageTitle, type OnOpen } from "./parts";
+import { PeoplePage } from "./People";
 import { formatEta, useProcessing, type Processing } from "./processing";
 import { Viewer } from "./Viewer";
 
-type Tab = "search" | "photos" | "upload" | "status";
+type Tab = "search" | "photos" | "people" | "upload" | "status";
 const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: "search", label: "検索", icon: "search" },
   { id: "photos", label: "写真", icon: "photos" },
+  { id: "people", label: "ピープル", icon: "people" },
   { id: "upload", label: "追加", icon: "add" },
   { id: "status", label: "状況", icon: "status" },
 ];
@@ -30,7 +33,6 @@ type Asked =
 
 // 写真を開いたときの、前後に移れる一覧と、今の位置
 type Viewing = { images: Image[]; index: number };
-type OnOpen = (images: Image[], index: number) => void;
 
 export default function App() {
   const [tab, setTab] = useState<Tab>("search");
@@ -47,6 +49,7 @@ export default function App() {
       <main className="page">
         {tab === "search" && <SearchPage onOpen={open} similarTo={similarTo} onSimilarClear={() => setSimilarTo(null)} />}
         {tab === "photos" && <PhotosPage onOpen={open} />}
+        {tab === "people" && <PeoplePage onOpen={open} />}
         {tab === "upload" && <UploadPage onUploaded={processing.refresh} />}
         {tab === "status" && <StatusPage onOpen={open} processing={processing} />}
       </main>
@@ -74,7 +77,7 @@ export default function App() {
 function TabBar({ tab, onPick }: { tab: Tab; onPick: (t: Tab) => void }) {
   const index = TABS.findIndex((t) => t.id === tab);
   return (
-    <nav className="tabbar glass" aria-label="メインメニュー" style={{ "--i": index } as React.CSSProperties}>
+    <nav className="tabbar glass" aria-label="メインメニュー" style={{ "--i": index, "--n": TABS.length } as React.CSSProperties}>
       <span className="tab-pill" aria-hidden="true" />
       {TABS.map((t) => (
         <button
@@ -123,31 +126,6 @@ function ProcessingBanner({ p }: { p: Processing }) {
     );
   }
   return null;
-}
-
-function PageTitle({ children, sub }: { children: string; sub?: string }) {
-  return (
-    <header className="page-head">
-      <h1>{children}</h1>
-      {sub && <p className="page-sub">{sub}</p>}
-    </header>
-  );
-}
-
-function Grid({ images, onOpen }: { images: Image[]; onOpen: OnOpen }) {
-  return (
-    <div className="grid">
-      {images.map((im, i) => (
-        <button key={im.id} className="cell" onClick={() => onOpen(images, i)} aria-label={im.original_name}>
-          {im.thumbnail_url ? (
-            <img src={im.thumbnail_url} loading="lazy" alt="" draggable={false} />
-          ) : (
-            <span className="placeholder">{im.status === "failed" ? "失敗" : "処理中"}</span>
-          )}
-        </button>
-      ))}
-    </div>
-  );
 }
 
 function SearchPage({

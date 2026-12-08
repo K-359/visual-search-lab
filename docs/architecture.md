@@ -112,6 +112,12 @@ CPUノード・GPUノード ──VPCゲートウェイエンドポイント─�
 | POST | `/api/search/image?limit=&year=&no_screenshots=` | 画像で検索（multipart の `file`）。画像は保存しない。query-embedder がインデックスと同じ前処理で Embedding にする |
 | GET | `/api/years` | 写真の日付の年ごとの枚数（検索の年の選択肢） |
 | GET | `/api/images/{id}/similar?limit=&year=&no_screenshots=` | この写真に見た目の近い写真（保存してあるベクトルで探す。この写真自身は除く） |
+| GET | `/api/people` | 名前を付けた人と、名前のない顔のまとまり（[ADR 0025](decisions/0025-people.md)）。顔のベクトルは返さない |
+| GET | `/api/people/clusters/{n}` | まとまりの顔（名前を付ける前に見る） |
+| POST | `/api/people` | まとまりに名前を付ける（`{cluster, name}`）。同じ名前の人がいれば、その人に足す |
+| PATCH | `/api/people/{id}` | 名前を変える |
+| GET | `/api/people/{id}/images?limit=&offset=` | その人が写っている写真（写真の日付の新しい順） |
+| GET | `/api/faces/{id}/thumbnail` | 顔の切り抜き。保存せず、プレビューから作る（[ADR 0026](decisions/0026-faces-worker-without-aws.md)） |
 | GET | `/api/status` | 状態ごとの件数 |
 | POST | `/api/images/{id}/retry` | 失敗した画像の再投入 |
 | DELETE | `/api/images/{id}` | 完全削除（`import-cli purge` 用。UIからは呼ばない） |
