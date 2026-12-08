@@ -26,6 +26,17 @@ _ORDERS: dict[str, list[tuple[str, str]]] = {
 }
 
 
+PHOTO_DATE = _ORDERS["taken"][0][0]  # 写真の日付（vectors.photo_date と同じ決め方）
+
+
+def years(conn) -> list[dict]:
+    """写真の日付の年ごとの枚数（新しい年から）。検索の年の絞り込みの選択肢に使う。"""
+    return conn.execute(
+        f"SELECT extract(year FROM {PHOTO_DATE})::int AS year, count(*) AS count FROM images"
+        " WHERE status = 'indexed' GROUP BY 1 ORDER BY 1 DESC"
+    ).fetchall()
+
+
 class BadCursor(ValueError):
     pass
 

@@ -8,6 +8,7 @@ import io
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from types import SimpleNamespace
 
 import httpx
@@ -27,7 +28,10 @@ def _png(width: int) -> bytes:
 
 
 def _row(width: int) -> dict:
-    return {"id": uuid.uuid4(), "sha256": f"{width:064x}", "taken_at": None, "is_screenshot": False, "width": width}
+    return {
+        "id": uuid.uuid4(), "sha256": f"{width:064x}", "taken_at": None, "file_time": None,
+        "created_at": datetime(2026, 12, 8, 1, 0, tzinfo=timezone.utc), "is_screenshot": False, "width": width,
+    }
 
 
 class FakeStore:

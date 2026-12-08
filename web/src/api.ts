@@ -18,6 +18,16 @@ export type Image = {
 
 export type SearchResult = { results: Image[]; indexed: boolean; took_ms: number; embed_ms: number };
 export type SimilarResult = { results: Image[]; took_ms: number };
+// 検索の絞り込み。year は写真の日付（撮影日時、なければ写真アプリの日付、なければアップロード日）の年
+export type Filters = { year: number | null; noScreenshots: boolean };
+export const NO_FILTERS: Filters = { year: null, noScreenshots: false };
+export type YearCount = { year: number; count: number };
+
+function filterParams(p: URLSearchParams, f: Filters) {
+  if (f.year != null) p.set("year", String(f.year));
+  if (f.noScreenshots) p.set("no_screenshots", "true");
+  return p;
+}
 export type Cursor = string; // 一覧の続きを取るための値（中身は API が決める）
 export type Status = { counts: Record<Image["status"], number>; total: number };
 export type UploadResult = { name: string; result: "new" | "duplicate" | "error"; error?: string };
@@ -36,11 +46,17 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 export const api = {
-  search: (q: string, limit = 60) =>
-    fetch(`/api/search?${new URLSearchParams({ q, limit: String(limit) })}`).then((r) => json<SearchResult>(r)),
+  search: (q: string, filters: Filters = NO_FILTERS, limit = 60) =>
+    fetch(`/api/search?${filterParams(new URLSearchParams({ q, limit: String(limit) }), filters)}`).then((r) =>
+      json<SearchResult>(r),
+    ),
   // 保存してあるベクトルで、この写真に見た目の近い写真を探す（この写真自身は含まない）
-  similar: (id: string, limit = 60) =>
-    fetch(`/api/images/${id}/similar?limit=${limit}`).then((r) => json<SimilarResult>(r)),
+  similar: (id: string, filters: Filters = NO_FILTERS, limit = 60) =>
+    fetch(`/api/images/${id}/similar?${filterParams(new URLSearchParams({ limit: String(limit) }), filters)}`).then(
+      (r) => json<SimilarResult>(r),
+    ),
+  // 写真の日付の年ごとの枚数（検索できる写真だけ）
+  years: () => fetch("/api/years").then((r) => json<{ years: YearCount[] }>(r)),
   // order=taken は撮影日時、added はアップロードした日時の新しい順。続きは next を cursor に渡す
   list: (params: { status?: string; order?: "taken" | "added"; cursor?: Cursor | null; limit?: number } = {}) => {
     const p = new URLSearchParams();

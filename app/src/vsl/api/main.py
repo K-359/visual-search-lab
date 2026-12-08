@@ -210,6 +210,13 @@ def set_file_times(body: FileTimes) -> dict:
         raise HTTPException(422, "file_time は時差なしの日本時間で送ってください")
     with _conn() as conn:
         missing = listing.set_file_times(conn, [(i.sha256, i.file_time) for i in body.items])
+        # 絞り込みに使う Qdrant の date も合わせる（インデックス済みの画像だけ）
+        rows = conn.execute(
+            "SELECT * FROM images WHERE sha256 = ANY(%s) AND status = 'indexed'", ([i.sha256 for i in body.items],)
+        ).fetchall()
+    collection = vectors.alias_target(state["qdrant"])
+    if rows and collection is not None:
+        vectors.sync_payload(state["qdrant"], collection, rows)
     log.info("写真アプリの日付を書き込みました: %d 件（未登録 %d 件）", len(body.items) - len(missing), len(missing))
     return {"updated": len(body.items) - len(missing), "missing": missing}
 
@@ -306,7 +313,12 @@ def stop_server() -> dict:
 
 
 @app.get("/api/search")
-def search(q: Annotated[str, Query(min_length=1, max_length=200)], limit: Annotated[int, Query(ge=1, le=100)] = 30) -> dict:
+def search(
+    q: Annotated[str, Query(min_length=1, max_length=200)],
+    limit: Annotated[int, Query(ge=1, le=100)] = 30,
+    year: Annotated[int | None, Query(ge=1900, le=2100)] = None,
+    no_screenshots: bool = False,
+) -> dict:
     t = time.perf_counter()
     try:
         res = state["http"].post("/embed", json={"texts": [q]})
@@ -322,7 +334,7 @@ def search(q: Annotated[str, Query(min_length=1, max_length=200)], limit: Annota
     if target is not None and target != expected:
         # モデルや前処理が違うベクトル同士を比べても意味がない
         raise HTTPException(503, f"検索用のモデル（{expected}）とインデックス（{target}）が一致しません")
-    hits = vectors.search(qc, body["vectors"][0], limit)
+    hits = vectors.search(qc, body["vectors"][0], limit, vectors.Filters(year, no_screenshots))
     return {
         "results": _hits_out(hits),
         "indexed": target is not None,
@@ -332,15 +344,27 @@ def search(q: Annotated[str, Query(min_length=1, max_length=200)], limit: Annota
 
 
 @app.get("/api/images/{image_id}/similar")
-def similar(image_id: uuid.UUID, limit: Annotated[int, Query(ge=1, le=100)] = 60) -> dict:
+def similar(
+    image_id: uuid.UUID,
+    limit: Annotated[int, Query(ge=1, le=100)] = 60,
+    year: Annotated[int | None, Query(ge=1900, le=2100)] = None,
+    no_screenshots: bool = False,
+) -> dict:
     """この写真に見た目の近い写真。保存してあるベクトルで探すので、Embedding は作らない。"""
     t = time.perf_counter()
     with _conn() as conn:
         _get_row(conn, image_id)  # なければ 404
-    hits = vectors.similar(state["qdrant"], image_id, limit)
+    hits = vectors.similar(state["qdrant"], image_id, limit, vectors.Filters(year, no_screenshots))
     if hits is None:
         raise HTTPException(409, "この写真はまだインデックスがないので、似た写真を探せません")
     return {"results": _hits_out(hits), "took_ms": round((time.perf_counter() - t) * 1000)}
+
+
+@app.get("/api/years")
+def photo_years() -> dict:
+    """写真の日付の年ごとの枚数。検索の年の絞り込みに使う。"""
+    with _conn() as conn:
+        return {"years": listing.years(conn)}
 
 
 def _hits_out(hits: list[tuple[uuid.UUID, float]]) -> list[dict]:

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type Cursor, type Image, type UploadResult } from "./api";
+import { api, NO_FILTERS, type Cursor, type Filters, type Image, type UploadResult, type YearCount } from "./api";
 import { Icon, type IconName } from "./icons";
 import { formatEta, useProcessing, type Processing } from "./processing";
 import { Viewer } from "./Viewer";
@@ -144,56 +144,69 @@ function SearchPage({
   onSimilarClear: () => void;
 }) {
   const [q, setQ] = useState("");
+  // 送った言葉。n は同じ言葉でもう一度送ったときに検索し直すため
+  const [asked, setAsked] = useState<{ q: string; n: number } | null>(null);
+  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [years, setYears] = useState<YearCount[]>([]);
   const [results, setResults] = useState<Image[] | null>(null);
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const filtered = filters.year != null || filters.noScreenshots;
 
-  // 写真のビューアーで「似た写真」を押したとき
   useEffect(() => {
-    if (!similarTo) return;
+    api
+      .years()
+      .then((res) => setYears(res.years))
+      .catch(() => setYears([])); // 年の選択肢が出ないだけ
+  }, []);
+
+  // 「似た写真」か送った言葉で探す。絞り込みを変えたときも探し直す
+  useEffect(() => {
+    if (!similarTo && !asked) return;
     let alive = true;
-    setQ("");
     setBusy(true);
     setError("");
-    api
-      .similar(similarTo.id)
+    const request = similarTo ? api.similar(similarTo.id, filters) : api.search(asked!.q, filters);
+    request
       .then((res) => {
         if (!alive) return;
         setResults(res.results);
-        setInfo(`${res.results.length} 件`); // ベクトルを作らないので、ほぼ一瞬で返る
+        if ("indexed" in res && !res.indexed) setInfo("まだ検索できる写真がありません");
+        else if (similarTo) setInfo(`${res.results.length} 件`); // ベクトルを作らないので、ほぼ一瞬で返る
+        else setInfo(`${res.results.length} 件・${(res.took_ms / 1000).toFixed(1)} 秒`);
       })
-      .catch((err) => alive && setError(`似た写真を探せませんでした（${(err as Error).message}）`))
+      .catch((err) => {
+        if (!alive) return;
+        const what = similarTo ? "似た写真を探せませんでした" : "検索できませんでした";
+        setError(`${what}（${(err as Error).message}）。少し待ってからもう一度試してください`);
+      })
       .finally(() => alive && setBusy(false));
     return () => {
       alive = false;
     };
+  }, [similarTo, asked, filters]);
+
+  // 写真のビューアーで「似た写真」を押したら、入力欄を空にする
+  useEffect(() => {
+    if (similarTo) setQ("");
   }, [similarTo]);
 
   const clearSimilar = () => {
     onSimilarClear();
+    setAsked(null);
     setResults(null);
     setInfo("");
     setError("");
   };
 
-  const run = async (e: React.FormEvent) => {
+  const run = (e: React.FormEvent) => {
     e.preventDefault();
     if (!q.trim()) return;
     input.current?.blur(); // キーボードを閉じて結果を見せる
     if (similarTo) onSimilarClear();
-    setBusy(true);
-    setError("");
-    try {
-      const res = await api.search(q.trim());
-      setResults(res.results);
-      setInfo(res.indexed ? `${res.results.length} 件・${(res.took_ms / 1000).toFixed(1)} 秒` : "まだ検索できる写真がありません");
-    } catch (err) {
-      setError(`検索できませんでした（${(err as Error).message}）。少し待ってからもう一度試してください`);
-    } finally {
-      setBusy(false);
-    }
+    setAsked((prev) => ({ q: q.trim(), n: (prev?.n ?? 0) + 1 }));
   };
 
   return (
@@ -212,6 +225,31 @@ function SearchPage({
         />
         {busy && <span className="spinner" aria-label="検索中" />}
       </form>
+      <div className="filters" role="group" aria-label="絞り込み">
+        <label className={`filter glass${filters.year != null ? " on" : ""}`}>
+          <select
+            value={filters.year ?? ""}
+            onChange={(e) => setFilters({ ...filters, year: e.target.value ? Number(e.target.value) : null })}
+            aria-label="写真の年"
+          >
+            <option value="">すべての年</option>
+            {years.map((y) => (
+              <option key={y.year} value={y.year}>
+                {y.year}年（{y.count.toLocaleString()}枚）
+              </option>
+            ))}
+          </select>
+          <Icon name="down" size={16} />
+        </label>
+        <button
+          type="button"
+          className={`filter glass${filters.noScreenshots ? " on" : ""}`}
+          aria-pressed={filters.noScreenshots}
+          onClick={() => setFilters({ ...filters, noScreenshots: !filters.noScreenshots })}
+        >
+          スクショを除く
+        </button>
+      </div>
       {similarTo && (
         <div className="similar-head glass">
           {similarTo.thumbnail_url && <img src={similarTo.thumbnail_url} alt="" />}
@@ -224,9 +262,15 @@ function SearchPage({
       {error && <p className="error">{error}</p>}
       {info && !error && <p className="note">{info}</p>}
       {results ? (
-        <Grid images={results} onOpen={onOpen} />
+        results.length > 0 ? (
+          <Grid images={results} onOpen={onOpen} />
+        ) : (
+          <p className="empty">{filtered ? "条件に合う写真がありません。絞り込みを外すと見つかるかもしれません。" : "見つかりませんでした。"}</p>
+        )
       ) : (
-        <p className="empty">撮った写真を、言葉で探せます。場所・物・出来事・色など、思い出せることを入れてください。写真を開いて右上のボタンを押すと、その写真に似た写真も探せます。</p>
+        <p className="empty">
+          撮った写真を、言葉で探せます。場所・物・出来事・色など、思い出せることを入れてください。写真を開いて右上のボタンを押すと、その写真に似た写真も探せます。
+        </p>
       )}
     </section>
   );

@@ -105,8 +105,9 @@ CPUノード・GPUノード ──VPCゲートウェイエンドポイント─�
 | GET | `/api/images/{id}/thumbnail` | サムネイル（位置情報なし） |
 | GET | `/api/images/{id}/preview` | プレビュー（位置情報なし） |
 | GET | `/api/images/{id}/original` | 原本（位置情報あり） |
-| GET | `/api/search?q=&limit=` | テキスト検索 |
-| GET | `/api/images/{id}/similar?limit=` | この写真に見た目の近い写真（保存してあるベクトルで探す。この写真自身は除く） |
+| GET | `/api/search?q=&limit=&year=&no_screenshots=` | テキスト検索。year は写真の日付の年、no_screenshots でスクショを除く |
+| GET | `/api/years` | 写真の日付の年ごとの枚数（検索の年の選択肢） |
+| GET | `/api/images/{id}/similar?limit=&year=&no_screenshots=` | この写真に見た目の近い写真（保存してあるベクトルで探す。この写真自身は除く） |
 | GET | `/api/status` | 状態ごとの件数 |
 | POST | `/api/images/{id}/retry` | 失敗した画像の再投入 |
 | DELETE | `/api/images/{id}` | 完全削除（`import-cli purge` 用。UIからは呼ばない） |
