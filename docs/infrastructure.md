@@ -33,7 +33,7 @@ GPUノードを使い捨てにすることで、GPUノードのEBS費用がか�
 | 原本・サムネイル・プレビュー | S3 | パブリックアクセス完全ブロック。API経由で配信し、オブジェクト操作はVPCエンドポイント経由に限定。バージョニングを有効にする |
 | モデル重み | S3（写真用とは別のバケット） | GPUノード起動時にS3から取得（コンテナイメージに焼き込まない）。写真は含まないので、VPC限定の対象にせず、Macから配置できるようにする |
 | PostgreSQL・Qdrant | EBS gp3（CPUノード） | EBSは暗号化する |
-| バックアップ | S3（写真用バケットの `backups/postgres/`） | PostgreSQL のダンプだけ。CPU機の稼働中に6時間ごと、30日で消える。Qdrant は原本から作り直す（[ADR 0018](decisions/0018-backup-postgres-only.md)） |
+| バックアップ | S3（写真用バケットの `backups/postgres/`） | PostgreSQL のダンプだけ。CPU機の起動の15分後と6時間ごと、自動停止・Web 画面からの停止の直前に取る。30日で消える。Qdrant は原本から作り直す（[ADR 0018](decisions/0018-backup-postgres-only.md)） |
 
 ## 4. ネットワーク・アクセス制御
 
