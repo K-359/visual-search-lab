@@ -57,14 +57,16 @@
 
 **完了条件**: 要件 F-01〜F-11 とN-11を満たし、普段使いできる。
 
-## Phase 2: Kubernetes を手元で学ぶ
+## Phase 2: Kubernetes を手元で学ぶ（終了）
 
 2026-12-07 に、本番は k3s に移さず Compose のまま運用し、Kubernetes は Mac の手元のクラスタで学ぶことにした（[ADR 0022](decisions/0022-keep-compose-learn-kubernetes-locally.md)）。本番の写真やデータは使わず、合成画像で試す。
 
+2026-12-08 に web を動かしたところで終えた。本番で使わないものを学び続けても、このプロジェクトの成果にならないため（[ADR 0023](decisions/0023-end-kubernetes-learning.md)）。
+
 - [x] 手元のクラスタ（kind か k3d）を作る（2026-12-08: kind にした。web を Deployment と Service で動かした。[deploy/k8s](../deploy/k8s/README.md)）
-- [ ] Deployment / StatefulSet / Job / PVC / Service / Ingress / Secret でこのアプリを動かし、合成画像で取り込みから検索まで通す
-- [ ] NetworkPolicy で、コンテナの通信を本番と同じ形に絞る（[ADR 0015](decisions/0015-container-imds-access.md)・[ADR 0021](decisions/0021-cpu-indexer-for-weekly-uploads.md)）
-- [ ] ローリングアップデート、ロールバック、Pod が落ちたときの自動復旧を試す
+- [x] Deployment / Service、ローリングアップデート、Pod が落ちたときの自動復旧を試す（2026-12-08）
+- ~~StatefulSet / Job / PVC / Ingress / Secret でこのアプリを動かし、合成画像で取り込みから検索まで通す~~（やめた。ADR 0023）
+- ~~NetworkPolicy で、コンテナの通信を本番と同じ形に絞る~~（やめた。ADR 0023）
 - ~~CPUノード（k3s server）＋使い捨てGPUノード（k3s agent）の2ノード構成~~（やめた。ADR 0022）
 - ~~NVIDIA device plugin、taint / toleration によるGPUスケジューリング~~（やめた。Mac では試せない）
 - ~~Podごとの権限の分離~~（本番は Compose のまま、[ADR 0015](decisions/0015-container-imds-access.md) の通信制限で分けている）

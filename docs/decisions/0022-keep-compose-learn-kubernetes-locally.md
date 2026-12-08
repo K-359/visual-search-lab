@@ -1,6 +1,6 @@
 # 0022. 本番は Docker Compose のまま運用し、Kubernetes は手元で学ぶ
 
-- ステータス: Accepted
+- ステータス: Superseded by [0023](0023-end-kubernetes-learning.md)
 - 日付: 2026-12-07
 
 ## コンテキスト

@@ -33,7 +33,8 @@
 | [0019](0019-start-lambda-and-idle-stop.md) | 起動は秘密のトークン付きの Lambda の関数 URL で受け、停止は CPU機が自分で判断する | Accepted |
 | [0020](0020-stop-from-web-ui.md) | Web 画面から CPU機を止めるときは、API が目印のファイルを置き、CPU機が判断して止まる | Accepted |
 | [0021](0021-cpu-indexer-for-weekly-uploads.md) | 毎週の追加分は CPU機の indexer で処理し、原本は api から受け取る | Accepted |
-| [0022](0022-keep-compose-learn-kubernetes-locally.md) | 本番は Docker Compose のまま運用し、Kubernetes は手元で学ぶ | Accepted |
+| [0022](0022-keep-compose-learn-kubernetes-locally.md) | 本番は Docker Compose のまま運用し、Kubernetes は手元で学ぶ | Superseded by 0023 |
+| [0023](0023-end-kubernetes-learning.md) | このプロジェクトでの Kubernetes の学習を終え、本番は Docker Compose で続ける | Accepted |
 
 ## テンプレート
 

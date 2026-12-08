@@ -21,7 +21,7 @@
 | ブロックストレージ | Amazon EBS（gp3） | 確定 | PostgreSQL・QdrantのPVC | ― |
 | コンテナ | Docker（マルチアーキテクチャビルド） | 確定 | 開発機はarm64（M4 Mac）、GPUノードはamd64のため最初からマルチアーキテクチャが必要 | ― |
 | 本番・ローカル環境 | Docker Compose | 確定 | Mac の開発と AWS の本番の両方で使う | [0007](decisions/0007-staged-rollout.md) |
-| オーケストレーション | なし（本番は Docker Compose）。Kubernetes は手元のクラスタで学ぶ | 確定 | 本番は CPU機1台を起動・停止して使うので、k3s を生かす場面が少ない | [0022](decisions/0022-keep-compose-learn-kubernetes-locally.md) |
+| オーケストレーション | なし（Docker Compose） | 確定 | 本番は CPU機1台を起動・停止して使うので、k3s を生かす場面が少ない | [0022](decisions/0022-keep-compose-learn-kubernetes-locally.md)、[0023](decisions/0023-end-kubernetes-learning.md) |
 | 閉域網 | Tailscale | 確定 | 公開不要でiPhone・Macから安全にアクセスできる。費用もほぼかからない | [0004](decisions/0004-tailscale-and-on-demand-start.md) |
 | 起動 | iOSショートカット → AWS Lambda（EC2 Start） | 確定 | 停止中はTailscale上でもオフラインのため、閉域網の外に起動手段が必要 | [0004](decisions/0004-tailscale-and-on-demand-start.md) |
 | クラウド | AWS（東京リージョン） | 仮 | 個人写真を国内に置く。GPUのSpot在庫は要確認 | ― |
