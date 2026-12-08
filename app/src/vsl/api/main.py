@@ -316,52 +316,46 @@ def stop_server() -> dict:
 
 @app.get("/api/search")
 def search(
-    q: Annotated[str, Query(min_length=1, max_length=200)],
+    q: Annotated[str, Query(max_length=200)] = "",
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
     year: Annotated[int | None, Query(ge=1900, le=2100)] = None,
     no_screenshots: bool = False,
     no_place: bool = False,
-    no_person: bool = False,
+    person: Annotated[int | None, Query(ge=1)] = None,
 ) -> dict:
     """q に都道府県・州・国の名前があれば、その場所の写真を上に並べる（ADR 0024）。no_place で読まない。
 
-    q に名前を付けた人の名前があれば、その人が写っている写真を上に並べる（ADR 0025）。no_person で読まない。
-    名前は Embedding に渡す言葉から除く。名前だけなら、その人の写真を新しい順に返す。
+    person を選ぶと、その人が写っている写真だけに絞る（ADR 0027）。q が空なら、その人の写真を新しい順に返す。
     """
     t = time.perf_counter()
-    person = None
-    if not no_person:
+    q = q.strip()
+    if not q and person is None:
+        raise HTTPException(422, "言葉か人を指定してください")
+    filters = _filters(year, no_screenshots, person)
+    if not q:
         with _conn() as conn:
-            person = people.find_in_query(conn, q)
-            person_ids = people.image_ids(conn, person.id) if person else []
-    filters = vectors.Filters(year, no_screenshots)
-    if person is not None and not person.rest:
-        return _person_only(person, person_ids, limit, filters, t)
-    text = person.rest if person is not None else q
+            rows = people.filtered_images(conn, person, year, no_screenshots, limit)
+        return {"results": [_image_out(r) for r in rows], "place": None, "indexed": True,
+                "took_ms": round((time.perf_counter() - t) * 1000), "embed_ms": 0}
     try:
-        res = state["http"].post("/embed", json={"texts": [text]})
+        res = state["http"].post("/embed", json={"texts": [q]})
         res.raise_for_status()
     except httpx.HTTPError:
         raise HTTPException(503, "クエリのEmbeddingを作れませんでした（query-embedder を確認してください）") from None
     body = res.json()
-    place = None if no_place else places.find_in_query(text)
-    who = (person, person_ids) if person is not None else None
-    return _search_vector(body["vectors"][0], body["info"], limit, filters, t, place, who)
+    place = None if no_place else places.find_in_query(q)
+    return _search_vector(body["vectors"][0], body["info"], limit, filters, t, place)
 
 
-def _person_only(person: people.PersonQuery, ids: list, limit: int, filters: vectors.Filters, t: float) -> dict:
-    """名前だけで探したとき。その人の写真を、写真の日付の新しい順に返す（年・スクショの絞り込みも効かせる）。"""
-    with _conn() as conn:
-        rows = people.filtered_images(conn, person.id, filters.year, filters.no_screenshots, limit)
-        total = len(ids)
-    return {
-        "results": [_image_out(r) for r in rows],
-        "place": None,
-        "person": {"id": person.id, "name": person.name, "count": total},
-        "indexed": True,
-        "took_ms": round((time.perf_counter() - t) * 1000),
-        "embed_ms": 0,
-    }
+def _filters(year: int | None, no_screenshots: bool, person: int | None) -> vectors.Filters:
+    """検索の絞り込み。person はその人が写っている写真の ID に変える（いなければ 404）。"""
+    ids = None
+    if person is not None:
+        with _conn() as conn:
+            if not people.get_person(conn, person):
+                raise HTTPException(404, "この人は見つかりません")
+            ids = tuple(str(i) for i in people.image_ids(conn, person))
+    return vectors.Filters(year, no_screenshots, ids=ids)
 
 
 MAX_QUERY_IMAGE_BYTES = 50 * 1024 * 1024
@@ -373,6 +367,7 @@ def search_by_image(
     limit: Annotated[int, Query(ge=1, le=100)] = 60,
     year: Annotated[int | None, Query(ge=1900, le=2100)] = None,
     no_screenshots: bool = False,
+    person: Annotated[int | None, Query(ge=1)] = None,
 ) -> dict:
     """画像に見た目の近い写真を探す。画像は保存せず、ログにも出さない（ファイル名も残さない）。"""
     t = time.perf_counter()
@@ -389,7 +384,7 @@ def search_by_image(
     if res.status_code != 200:
         raise HTTPException(503, "画像のEmbeddingを作れませんでした（query-embedder を確認してください）")
     body = res.json()
-    return _search_vector(body["vector"], body["info"], limit, vectors.Filters(year, no_screenshots), t)
+    return _search_vector(body["vector"], body["info"], limit, _filters(year, no_screenshots, person), t)
 
 
 def _search_vector(
@@ -399,12 +394,10 @@ def _search_vector(
     filters: vectors.Filters,
     t: float,
     place: places.PlaceQuery | None = None,
-    person: tuple[people.PersonQuery, list] | None = None,
 ) -> dict:
     """クエリのベクトルで探す。t は受け付けた時刻（perf_counter）。
 
-    人・場所があれば「人と場所の両方」→「人」→「場所」→ 残り、の順に並べる。
-    位置情報のない写真や、顔の小さい写真も出るよう、絞り込みにはしない。
+    place があれば、その場所の結果を先に、残りを後に並べる。位置情報のない写真も出るよう、絞り込みにはしない。
     """
     embed_ms = (time.perf_counter() - t) * 1000
     qc = state["qdrant"]
@@ -413,31 +406,19 @@ def _search_vector(
     if target is not None and target != expected:
         # モデルや前処理が違うベクトル同士を比べても意味がない
         raise HTTPException(503, f"検索用のモデル（{expected}）とインデックス（{target}）が一致しません")
-    place_f = (place.field, place.value) if place is not None else None
-    ids = tuple(str(i) for i in person[1]) if person is not None else None
-    passes: list[tuple[str, vectors.Filters]] = []
-    if ids and place_f is not None:
-        passes.append(("both", dataclasses.replace(filters, place=place_f, ids=ids)))
-    if ids:
-        passes.append(("person", dataclasses.replace(filters, ids=ids)))
-    if place_f is not None:
-        passes.append(("place", dataclasses.replace(filters, place=place_f)))
-    passes.append(("all", filters))
-    counts: dict[str, int] = {}
-    hits: list[tuple[uuid.UUID, float]] = []
-    seen: set[uuid.UUID] = set()
-    for name, f in passes:
-        found = vectors.search(qc, vector, limit, f)
-        counts[name] = len(found)
-        hits += [h for h in found if h[0] not in seen]
-        seen.update(h[0] for h in found)
-    hits = hits[:limit]
-    place_out = {"name": place.value, "word": place.word, "count": counts.get("place", 0)} if place is not None else None
-    person_out = {"id": person[0].id, "name": person[0].name, "count": counts.get("person", 0)} if person is not None else None
+    if filters.ids is not None and not filters.ids:
+        hits = []  # 選んだ人の写真がない
+    else:
+        hits = vectors.search(qc, vector, limit, filters)
+    place_out = None
+    if place is not None and hits:
+        local = vectors.search(qc, vector, limit, dataclasses.replace(filters, place=(place.field, place.value)))
+        seen = {h[0] for h in local}
+        hits = (local + [h for h in hits if h[0] not in seen])[:limit]
+        place_out = {"name": place.value, "word": place.word, "count": len(local)}
     return {
         "results": _hits_out(hits),
         "place": place_out,
-        "person": person_out,
         "indexed": target is not None,
         "took_ms": round((time.perf_counter() - t) * 1000),
         "embed_ms": round(embed_ms),
@@ -450,12 +431,13 @@ def similar(
     limit: Annotated[int, Query(ge=1, le=100)] = 60,
     year: Annotated[int | None, Query(ge=1900, le=2100)] = None,
     no_screenshots: bool = False,
+    person: Annotated[int | None, Query(ge=1)] = None,
 ) -> dict:
     """この写真に見た目の近い写真。保存してあるベクトルで探すので、Embedding は作らない。"""
     t = time.perf_counter()
     with _conn() as conn:
         _get_row(conn, image_id)  # なければ 404
-    hits = vectors.similar(state["qdrant"], image_id, limit, vectors.Filters(year, no_screenshots))
+    hits = vectors.similar(state["qdrant"], image_id, limit, _filters(year, no_screenshots, person))
     if hits is None:
         raise HTTPException(409, "この写真はまだインデックスがないので、似た写真を探せません")
     return {"results": _hits_out(hits), "took_ms": round((time.perf_counter() - t) * 1000)}
