@@ -23,10 +23,10 @@ from urllib.parse import quote
 
 import httpx
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field
 
-from vsl import control, db, embedding, ids, listing, places, queue, storage, vectors
+from vsl import control, db, embedding, ids, listing, people, places, queue, storage, vectors
 from vsl.config import get_settings
 from vsl.worker import setup_logging
 
@@ -419,6 +419,103 @@ def photo_years() -> dict:
     """写真の日付の年ごとの枚数。検索の年の絞り込みに使う。"""
     with _conn() as conn:
         return {"years": listing.years(conn)}
+
+
+# --- ピープル（ADR 0025） -----------------------------------------------------
+# 顔のベクトルは返さない。顔は ID と切り抜きの URL だけを返す
+
+
+def _face_url(face_id: int | None) -> str | None:
+    return f"/api/faces/{face_id}/thumbnail" if face_id is not None else None
+
+
+def _person_out(row: dict) -> dict:
+    return {"id": row["id"], "name": row["name"], "photos": row.get("photos"), "cover_url": _face_url(row.get("cover_face_id"))}
+
+
+class PersonName(BaseModel):
+    name: str = Field(min_length=1, max_length=50, pattern=r"\S")
+
+
+class NewPerson(PersonName):
+    cluster: int = Field(ge=1)
+
+
+@app.get("/api/people")
+def list_people() -> dict:
+    """名前を付けた人と、名前のない顔のまとまり。"""
+    with _conn() as conn:
+        named = people.list_people(conn)
+        clusters = people.list_clusters(conn)
+    return {
+        "people": [_person_out(r) for r in named],
+        "clusters": [
+            {"cluster": r["cluster"], "faces": r["faces"], "photos": r["photos"], "cover_url": _face_url(r["cover_face_id"])}
+            for r in clusters
+        ],
+    }
+
+
+@app.get("/api/people/clusters/{cluster}")
+def cluster_faces(cluster: int) -> dict:
+    """名前を付ける前に見るための、まとまりの顔。"""
+    with _conn() as conn:
+        face_ids = people.cluster_faces(conn, cluster)
+    if not face_ids:
+        raise HTTPException(404, "このまとまりはありません（まとめ直されたか、名前が付いています）")
+    return {"cluster": cluster, "faces": [{"id": i, "url": _face_url(i)} for i in face_ids]}
+
+
+@app.post("/api/people")
+def create_person(body: NewPerson) -> dict:
+    """まとまりに名前を付ける。同じ名前の人がいれば、その人に足す。"""
+    with _conn() as conn:
+        person, n = people.name_cluster(conn, body.cluster, body.name)
+    if n == 0:
+        raise HTTPException(404, "このまとまりはありません（まとめ直されたか、名前が付いています）")
+    return {"id": person["id"], "name": person["name"], "added_faces": n}
+
+
+@app.patch("/api/people/{person_id}")
+def rename_person(person_id: int, body: PersonName) -> dict:
+    with _conn() as conn:
+        try:
+            row = people.rename(conn, person_id, body.name)
+        except people.NameTaken:
+            raise HTTPException(409, "同じ名前の人がいます") from None
+    if not row:
+        raise HTTPException(404, "この人は見つかりません")
+    return {"id": row["id"], "name": row["name"]}
+
+
+@app.get("/api/people/{person_id}/images")
+def person_images(
+    person_id: int,
+    limit: Annotated[int, Query(ge=1, le=200)] = 120,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict:
+    """その人が写っている写真（写真の日付の新しい順）。"""
+    with _conn() as conn:
+        person = people.get_person(conn, person_id)
+        if not person:
+            raise HTTPException(404, "この人は見つかりません")
+        rows, total = people.person_images(conn, person_id, limit, offset)
+    nxt = offset + len(rows)
+    return {"person": person, "images": [_image_out(r) for r in rows], "total": total, "next": nxt if nxt < total else None}
+
+
+@app.get("/api/faces/{face_id}/thumbnail")
+def face_thumbnail(face_id: int) -> Response:
+    """顔の切り抜き。保存せず、プレビューから作る（ADR 0026）。顔の ID は作り直すと変わるので、中身は変わらない。"""
+    with _conn() as conn:
+        row = people.face_for_crop(conn, face_id)
+    if not row:
+        raise HTTPException(404, "顔が見つかりません")
+    try:
+        preview_bytes = state["storage"].get_bytes(storage.preview_key(row["sha256"]))
+    except storage.ObjectNotFound:
+        raise HTTPException(404, "顔が見つかりません") from None
+    return Response(people.crop(preview_bytes, row["box"]), media_type="image/webp", headers={"Cache-Control": IMMUTABLE})
 
 
 def _hits_out(hits: list[tuple[uuid.UUID, float]]) -> list[dict]:

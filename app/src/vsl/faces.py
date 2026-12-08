@@ -262,7 +262,8 @@ def summarize(labels: np.ndarray) -> dict:
 
 def load_for_clustering(conn) -> tuple[list[int], np.ndarray]:
     rows = conn.execute(
-        "SELECT id, embedding FROM faces WHERE size_px >= %s AND score >= %s AND model = %s ORDER BY id",
+        "SELECT id, embedding FROM faces WHERE size_px >= %s AND score >= %s AND model = %s"
+        " AND person_id IS NULL ORDER BY id",  # 名前を付けた顔はまとめ直さない
         (ASSIGN_MIN_PX, ASSIGN_MIN_SCORE, MODEL),
     ).fetchall()
     ids = [r["id"] for r in rows]
