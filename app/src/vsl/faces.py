@@ -4,7 +4,7 @@
     python -m vsl.faces worker                     # 顔をまだ探していない写真を順に処理する
     python -m vsl.faces worker --limit 400         # 400枚だけ処理して、かかった時間を出す
     python -m vsl.faces cluster --sweep 0.4,0.45,0.5,0.55  # しきい値ごとのまとまり方（数だけ）を比べる
-    python -m vsl.faces cluster --sim 0.5          # まとめた結果を faces.cluster に書く
+    python -m vsl.faces cluster                    # まとめた結果を faces.cluster に書く（既定 0.65・5）
     python -m vsl.faces stats                      # 処理の進み具合と顔の数
     python -m vsl.faces retry                      # 探せなかった写真を、もう一度探す対象に戻す
     python -m vsl.faces purge-all --yes            # 顔のデータを全部消す（先に faces ワーカーを止める）
@@ -47,8 +47,10 @@ MIN_FACE_PX = 20  # これより小さい顔は記録しない（プレビュー
 # まとめる・人に自動で結び付けるのは、この大きさとスコア以上の顔だけ（小さい顔・自信のない顔は候補にとどめる）
 ASSIGN_MIN_PX = 40
 ASSIGN_MIN_SCORE = 0.9
-DEFAULT_SIM = 0.5  # 同じ人とみなす cosine 類似度。OpenCV の目安（0.363）より厳しくし、別人が混ざるのを避ける
-DEFAULT_MIN_SAMPLES = 3
+# 同じ人とみなす cosine 類似度と、核になる顔の近くに要る顔の数。OpenCV の目安（0.363）よりずっと厳しくする。
+# 本番の 1.7万個の顔では、0.5・3 だと似た顔が鎖のようにつながり、85% が1つにまとまった（2026-12-08、deploy/aws/README.md）
+DEFAULT_SIM = 0.65
+DEFAULT_MIN_SAMPLES = 5
 
 
 @dataclass(frozen=True)
