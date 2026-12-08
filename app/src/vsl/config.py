@@ -40,6 +40,7 @@ class Settings:
     max_attempts: int
     control_dir: Path | None  # CPU機を止めるための目印を置く場所（ADR 0020）。AWS の CPU機でだけ設定する
     originals_url: str | None  # indexer が原本を受け取る api の URL（CPU機。ADR 0021）。なければ保存先から直接読む
+    face_model_dir: Path  # 顔の検出・ベクトルのモデル（ADR 0025）。イメージに入れてある
 
 
 def _database_url() -> str:
@@ -77,4 +78,5 @@ def get_settings() -> Settings:
         max_attempts=int(os.environ.get("MAX_ATTEMPTS", "3")),
         control_dir=Path(os.environ["CONTROL_DIR"]) if os.environ.get("CONTROL_DIR") else None,
         originals_url=os.environ.get("ORIGINALS_URL") or None,
+        face_model_dir=Path(os.environ.get("FACE_MODEL_DIR", "./.data/models/faces")),
     )

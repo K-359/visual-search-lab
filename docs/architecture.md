@@ -11,6 +11,7 @@
       │                         ├─ query-embedder WeMM-Embedding-2B（CPU）
       │                         ├─ thumbnailer    サムネイル生成・EXIF抽出
       │                         ├─ indexer        毎週の追加分（CPU）
+      │                         ├─ faces          顔の検出・ベクトル（YuNet＋SFace、CPU）
       │                         ├─ Qdrant         (EBS)
       │                         └─ PostgreSQL     (EBS)
       │
@@ -30,6 +31,7 @@ CPUノード・GPUノード ──VPCゲートウェイエンドポイント─�
 | 原本画像 | S3 | **正**。失ってはいけない |
 | サムネイル・プレビュー | S3 | 原本から再生成可能 |
 | メタデータ・処理状態・ジョブキュー | PostgreSQL | **正**。失ってはいけない |
+| 顔（枠・ベクトル） | PostgreSQL | 派生データ（プレビューから作り直せる）。生体情報なので外に出さない（[ADR 0025](decisions/0025-people.md)） |
 | Embedding・ベクトルインデックス | Qdrant | **派生データ**。S3＋PostgreSQLから再構築可能 |
 | モデル重み | S3 | Hugging Faceからの再取得を避けるためのキャッシュ |
 
@@ -42,6 +44,7 @@ CPUノード・GPUノード ──VPCゲートウェイエンドポイント─�
 | `query-embedder` | CPUノード | テキストクエリのEmbedding生成。モデルでメモリを数GB使うため `api` と分離 |
 | `thumbnailer` | CPUノード | サムネイル・プレビュー生成、EXIF抽出。インデックス前でも一覧表示できるようにする |
 | `indexer` | GPUノード（Phase 1 では、毎週の追加分は CPU機でも動かす。[ADR 0021](decisions/0021-cpu-indexer-for-weekly-uploads.md)） | 未処理画像をバッチでEmbedding化し、Qdrantにupsert |
+| `faces` | CPUノード | 顔をまだ探していない写真のプレビューを `api` から受け取り、顔を見つけてベクトルにして PostgreSQL に書く。近い顔をまとめる（`python -m vsl.faces cluster`）。AWS の権限を持たない（[ADR 0025](decisions/0025-people.md)・[0026](decisions/0026-faces-worker-without-aws.md)） |
 | `import-cli` | Mac | 初回一括取り込み。除外リストの写真を除き、ハッシュを事前照会して未登録分だけ `api` に送る。完全削除（`purge`）も行う |
 | `embedding`（共通ライブラリ） | ― | `query-embedder` と `indexer` で**前処理・instruction・モデル読み込みを完全に共通化**する |
 

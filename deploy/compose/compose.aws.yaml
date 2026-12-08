@@ -79,6 +79,19 @@ services:
     mem_limit: 8g # 計測では最大 5.8GB。超えたら indexer だけが止まり、restart で戻る
     restart: unless-stopped
 
+  # 顔を探す（ADR 0025）。プレビューは api から受け取り、AWS の権限を持たない（IP は自動割り当てなので IMDS に届かない）。
+  # 検索を優先するよう、CPU が混んでいるときの取り分を小さくする
+  faces:
+    image: ${APP_IMAGE:?}
+    environment:
+      ORIGINALS_URL: http://api:8000
+    secrets: [postgres_password]
+    volumes: !reset []
+    depends_on:
+      api: { condition: service_started }
+    cpu_shares: 256
+    mem_limit: 2g # 顔をまとめる（vsl.faces cluster）ときも、このコンテナの中で動かす
+
 # install.sh が SSM パラメータストアから書き出す
 secrets:
   postgres_password:

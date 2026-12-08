@@ -56,6 +56,17 @@ services:
       api: { condition: service_started }
     restart: unless-stopped
 
+  # 写真の顔を見つけてベクトルにする（ADR 0025）。1つだけ動かす（行を借りないため）
+  faces:
+    image: vsl-app:dev
+    command: ["python", "-m", "vsl.faces", "worker"]
+    environment: *app-env
+    secrets: [postgres_password]
+    volumes: [storage:/data/storage]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: unless-stopped
+
   query-embedder:
     profiles: [ml]
     build: { context: ../../app, target: ml }
