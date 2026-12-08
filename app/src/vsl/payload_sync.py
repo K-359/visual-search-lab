@@ -1,6 +1,7 @@
-"""Qdrant の絞り込み用の payload（date・is_screenshot）を、PostgreSQL の内容で書き直す。ベクトルは変えない。
+"""Qdrant の絞り込み用の payload（date・is_screenshot・場所）を、PostgreSQL の内容で書き直す。ベクトルは変えない。
 
-絞り込みに date を足す前にインデックスを作った画像に、date を書き足すために使う。何度実行しても同じ結果になる。
+先に、位置情報があってまだ場所（都道府県・国）を付けていない写真に、場所を付ける（ADR 0024）。
+絞り込みを足す前にインデックスを作った画像に、書き足すために使う。何度実行しても同じ結果になる。
 CPU機では api のコンテナの中で実行する（PostgreSQL と Qdrant に届くため）。
 
     docker exec vsl-api-1 python -m vsl.payload_sync
@@ -14,7 +15,7 @@ import time
 
 from qdrant_client import QdrantClient, models
 
-from vsl import db, vectors
+from vsl import db, places, vectors
 from vsl.worker import setup_logging
 
 log = logging.getLogger(__name__)
@@ -22,16 +23,19 @@ log = logging.getLogger(__name__)
 
 def run(conn, qc: QdrantClient, batch: int = 500) -> int:
     """インデックス済みの画像の payload を書き直し、件数を返す。インデックスがなければ 0。"""
+    filled = places.fill_missing(conn)
+    log.info("場所を付けました: %d 件", filled)
     collection = vectors.alias_target(qc)
     if collection is None:
         return 0
-    # 既存のコレクションには date の索引がない。すでにあっても失敗しない
+    # 既存のコレクションには date・場所の索引がない。すでにあっても失敗しない
     qc.create_payload_index(collection, "date", models.PayloadSchemaType.DATETIME)
+    vectors.ensure_place_indexes(qc, collection)
     done = 0
     last = None
     while True:
         rows = conn.execute(
-            "SELECT id, taken_at, file_time, created_at, is_screenshot FROM images"
+            "SELECT id, taken_at, file_time, created_at, is_screenshot, place_country, place_admin1 FROM images"
             " WHERE status = 'indexed' AND (%(last)s::uuid IS NULL OR id > %(last)s::uuid) ORDER BY id LIMIT %(n)s",
             {"last": last, "n": batch},
         ).fetchall()

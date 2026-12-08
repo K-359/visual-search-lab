@@ -23,6 +23,7 @@ class Filters:
 
     year: int | None = None
     no_screenshots: bool = False
+    place: tuple[str, str] | None = None  # (payload のキー, 値)。例: ("place_admin1", "沖縄県")
 
     def to_qdrant(self, exclude_id: uuid.UUID | None = None) -> models.Filter | None:
         must: list = []
@@ -34,6 +35,8 @@ class Filters:
                     range=models.DatetimeRange(gte=datetime(self.year, 1, 1), lt=datetime(self.year + 1, 1, 1)),
                 )
             )
+        if self.place is not None:
+            must.append(models.FieldCondition(key=self.place[0], match=models.MatchValue(value=self.place[1])))
         if self.no_screenshots:
             must_not.append(models.FieldCondition(key="is_screenshot", match=models.MatchValue(value=True)))
         if exclude_id is not None:
@@ -70,6 +73,7 @@ def ensure_collection(qc: QdrantClient, info: ModelInfo) -> str:
         qc.create_payload_index(name, "taken_at", models.PayloadSchemaType.DATETIME)
         qc.create_payload_index(name, "is_screenshot", models.PayloadSchemaType.BOOL)
         qc.create_payload_index(name, "date", models.PayloadSchemaType.DATETIME)
+        ensure_place_indexes(qc, name)
     aliases = {a.alias_name for a in qc.get_aliases().aliases}
     if ALIAS not in aliases:
         qc.update_collection_aliases(
@@ -78,6 +82,12 @@ def ensure_collection(qc: QdrantClient, info: ModelInfo) -> str:
             ]
         )
     return name
+
+
+def ensure_place_indexes(qc: QdrantClient, name: str) -> None:
+    """場所の絞り込み用の索引。すでにあっても失敗しない。"""
+    for key in ("place_country", "place_admin1"):
+        qc.create_payload_index(name, key, models.PayloadSchemaType.KEYWORD)
 
 
 def alias_target(qc: QdrantClient) -> str | None:
@@ -96,7 +106,12 @@ def upsert(qc: QdrantClient, collection: str, points: list[tuple[uuid.UUID, list
 
 
 def payload(
-    sha256: str, info: ModelInfo, taken_at: datetime | None, is_screenshot: bool | None, date: datetime | None = None
+    sha256: str,
+    info: ModelInfo,
+    taken_at: datetime | None,
+    is_screenshot: bool | None,
+    date: datetime | None = None,
+    place: tuple[str | None, str | None] = (None, None),
 ) -> dict:
     return {
         "sha256": sha256,
@@ -107,6 +122,8 @@ def payload(
         "taken_at": taken_at.isoformat() if taken_at else None,
         "is_screenshot": bool(is_screenshot),
         "date": date.isoformat() if date else None,  # 絞り込み用の写真の日付（photo_date）
+        "place_country": place[0],  # 場所で探すための国・都道府県（ADR 0024）
+        "place_admin1": place[1],
     }
 
 
@@ -136,13 +153,18 @@ def similar(
 
 
 def sync_payload(qc: QdrantClient, collection: str, rows: list[dict]) -> None:
-    """PostgreSQL の行から、絞り込みに使う payload（date・is_screenshot）を書き直す。ベクトルは変えない。"""
+    """PostgreSQL の行から、絞り込みに使う payload（date・is_screenshot・場所）を書き直す。ベクトルは変えない。"""
     qc.batch_update_points(
         collection,
         update_operations=[
             models.SetPayloadOperation(
                 set_payload=models.SetPayload(
-                    payload={"date": photo_date(r).isoformat(), "is_screenshot": bool(r["is_screenshot"])},
+                    payload={
+                        "date": photo_date(r).isoformat(),
+                        "is_screenshot": bool(r["is_screenshot"]),
+                        "place_country": r.get("place_country"),
+                        "place_admin1": r.get("place_admin1"),
+                    },
                     points=[str(r["id"])],
                 )
             )

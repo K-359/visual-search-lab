@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, NO_FILTERS, type Cursor, type Filters, type Image, type UploadResult, type YearCount } from "./api";
+import {
+  api,
+  NO_FILTERS,
+  type Cursor,
+  type Filters,
+  type Image,
+  type PlaceHit,
+  type SearchResult,
+  type UploadResult,
+  type YearCount,
+} from "./api";
 import { Icon, type IconName } from "./icons";
 import { formatEta, useProcessing, type Processing } from "./processing";
 import { Viewer } from "./Viewer";
@@ -13,7 +23,10 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
 ];
 
 // 検索のタブで送った言葉か、選んだ画像
-type Asked = { kind: "text"; q: string; n: number } | { kind: "image"; file: File; url: string; n: number };
+// noPlace: 言葉の中の地名を場所として読まない（「場所」の札の × で外したとき）
+type Asked =
+  | { kind: "text"; q: string; n: number; noPlace?: boolean }
+  | { kind: "image"; file: File; url: string; n: number };
 
 // 写真を開いたときの、前後に移れる一覧と、今の位置
 type Viewing = { images: Image[]; index: number };
@@ -152,6 +165,7 @@ function SearchPage({
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [years, setYears] = useState<YearCount[]>([]);
   const [results, setResults] = useState<Image[] | null>(null);
+  const [place, setPlace] = useState<PlaceHit | null>(null);
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -175,12 +189,13 @@ function SearchPage({
       ? api.similar(similarTo.id, filters)
       : asked!.kind === "image"
         ? api.searchImage(asked!.file, filters)
-        : api.search(asked!.q, filters);
+        : api.search(asked!.q, filters, asked!.noPlace);
     if (!similarTo && asked!.kind === "image") setInfo("画像を調べています。10秒ほどかかります");
     request
       .then((res) => {
         if (!alive) return;
         setResults(res.results);
+        setPlace((res as SearchResult).place ?? null); // 似た写真の結果には place がない
         if ("indexed" in res && !res.indexed) setInfo("まだ検索できる写真がありません");
         else if (similarTo) setInfo(`${res.results.length} 件`); // ベクトルを作らないので、ほぼ一瞬で返る
         else if (asked!.kind === "image") setInfo(`${res.results.length} 件・${(res.took_ms / 1000).toFixed(0)} 秒`);
@@ -219,6 +234,7 @@ function SearchPage({
     onSimilarClear();
     setAsked(null);
     setResults(null);
+    setPlace(null);
     setInfo("");
     setError("");
   };
@@ -285,6 +301,20 @@ function SearchPage({
           スクショを除く
         </button>
       </div>
+      {place && !similarTo && asked?.kind === "text" && (
+        <div className="place-chip">
+          <span>
+            場所: <b>{place.name}</b>の写真を先に並べています（{place.count}件）
+          </span>
+          <button
+            className="similar-clear"
+            onClick={() => setAsked({ ...asked, noPlace: true })}
+            aria-label={`「${place.word}」を場所として読まない`}
+          >
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      )}
       {(similarTo || asked?.kind === "image") && (
         <div className="similar-head glass">
           {similarTo ? (

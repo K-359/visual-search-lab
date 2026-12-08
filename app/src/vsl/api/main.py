@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import logging
 import re
@@ -25,7 +26,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFi
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from vsl import control, db, embedding, ids, listing, queue, storage, vectors
+from vsl import control, db, embedding, ids, listing, places, queue, storage, vectors
 from vsl.config import get_settings
 from vsl.worker import setup_logging
 
@@ -91,6 +92,7 @@ def _image_out(row: dict) -> dict:
         "height": row["height"],
         "taken_at": row["taken_at"].isoformat() if row["taken_at"] else None,
         "is_screenshot": row["is_screenshot"],
+        "place": places.label(row.get("place_country"), row.get("place_admin1")),  # 都道府県・国（座標は返さない）
         "created_at": row["created_at"].isoformat(),
         "thumbnail_url": f"{base}/thumbnail" if has_thumbnail else None,
         "preview_url": f"{base}/preview" if has_thumbnail else None,
@@ -318,7 +320,9 @@ def search(
     limit: Annotated[int, Query(ge=1, le=100)] = 30,
     year: Annotated[int | None, Query(ge=1900, le=2100)] = None,
     no_screenshots: bool = False,
+    no_place: bool = False,
 ) -> dict:
+    """q に都道府県・州・国の名前があれば、その場所の写真を上に並べる（ADR 0024）。no_place で読まない。"""
     t = time.perf_counter()
     try:
         res = state["http"].post("/embed", json={"texts": [q]})
@@ -326,7 +330,8 @@ def search(
     except httpx.HTTPError:
         raise HTTPException(503, "クエリのEmbeddingを作れませんでした（query-embedder を確認してください）") from None
     body = res.json()
-    return _search_vector(body["vectors"][0], body["info"], limit, vectors.Filters(year, no_screenshots), t)
+    place = None if no_place else places.find_in_query(q)
+    return _search_vector(body["vectors"][0], body["info"], limit, vectors.Filters(year, no_screenshots), t, place)
 
 
 MAX_QUERY_IMAGE_BYTES = 50 * 1024 * 1024
@@ -357,8 +362,18 @@ def search_by_image(
     return _search_vector(body["vector"], body["info"], limit, vectors.Filters(year, no_screenshots), t)
 
 
-def _search_vector(vector: list[float], info: dict, limit: int, filters: vectors.Filters, t: float) -> dict:
-    """クエリのベクトルで探す。t は受け付けた時刻（perf_counter）。"""
+def _search_vector(
+    vector: list[float],
+    info: dict,
+    limit: int,
+    filters: vectors.Filters,
+    t: float,
+    place: places.PlaceQuery | None = None,
+) -> dict:
+    """クエリのベクトルで探す。t は受け付けた時刻（perf_counter）。
+
+    place があれば、その場所の結果を先に、残りを後に並べる。位置情報のない写真も出るよう、絞り込みにはしない。
+    """
     embed_ms = (time.perf_counter() - t) * 1000
     qc = state["qdrant"]
     target = vectors.alias_target(qc)
@@ -367,8 +382,15 @@ def _search_vector(vector: list[float], info: dict, limit: int, filters: vectors
         # モデルや前処理が違うベクトル同士を比べても意味がない
         raise HTTPException(503, f"検索用のモデル（{expected}）とインデックス（{target}）が一致しません")
     hits = vectors.search(qc, vector, limit, filters)
+    place_out = None
+    if place is not None:
+        local = vectors.search(qc, vector, limit, dataclasses.replace(filters, place=(place.field, place.value)))
+        seen = {h[0] for h in local}
+        hits = (local + [h for h in hits if h[0] not in seen])[:limit]
+        place_out = {"name": place.value, "word": place.word, "count": len(local)}
     return {
         "results": _hits_out(hits),
+        "place": place_out,
         "indexed": target is not None,
         "took_ms": round((time.perf_counter() - t) * 1000),
         "embed_ms": round(embed_ms),
