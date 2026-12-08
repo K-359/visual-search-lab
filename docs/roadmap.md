@@ -81,7 +81,7 @@
 本番の Compose の構成に対して進める。
 
 - [ ] 起動から検索可能になるまでの時間を測定
-- [ ] IaC（Terraform / OpenTofu）
+- [x] IaC（Terraform / OpenTofu）（Phase 1 の間に済んだ。VPC・CPU機・GPU機の起動テンプレート・S3・ECR・IAM・起動の Lambda・CloudTrail を `deploy/terraform/main` で管理している。予算のアラートだけはアカウントの設定として手で作った。[ADR 0010](decisions/0010-iac-terraform.md)）
 - [ ] CI/CD（GitHub Actions、マルチアーキテクチャのイメージビルド）
 - [ ] ログ・メトリクス・監視
 - [ ] バックアップとリストア訓練（PostgreSQL、Qdrant、S3）
