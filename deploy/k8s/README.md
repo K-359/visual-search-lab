@@ -1,6 +1,6 @@
-# 手元の Kubernetes（学習用）
+# 手元の Kubernetes（学習用・終了）
 
-本番は Docker Compose のまま運用し、Kubernetes は Mac の kind で学ぶ（[ADR 0022](../../docs/decisions/0022-keep-compose-learn-kubernetes-locally.md)）。ここのマニフェストは本番にデプロイしない。本番の写真やデータも使わない。
+2026-12-08 に、Mac の kind で web を動かしたところで学習を終えた（[ADR 0023](../../docs/decisions/0023-end-kubernetes-learning.md)）。記録として残し、今後は更新しない。ここのマニフェストは本番にデプロイしない。本番の写真やデータも使わない。
 
 ## 動かし方
 

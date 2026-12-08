@@ -115,7 +115,7 @@ k3sには、EKSのIRSAやPod Identityのような、PodごとにIAMロールを�
 
 - IMDSのホップ制限は2にする。1のままだと、ブリッジネットワークのコンテナはIMDSに届かない
 - Phase 1では、CPU機のiptables（`DOCKER-USER` チェーン）で、`api`・`thumbnailer` 以外のコンテナから `169.254.169.254` への通信を遮断する。Composeで両者のIPアドレスを固定する
-- 本番は k3s に移さない（[ADR 0022](decisions/0022-keep-compose-learn-kubernetes-locally.md)）。手元のクラスタで学ぶときに、同じ考え方を NetworkPolicy（egress）で書いてみる
+- 本番は k3s に移さない（[ADR 0022](decisions/0022-keep-compose-learn-kubernetes-locally.md)・[ADR 0023](decisions/0023-end-kubernetes-learning.md)）。この iptables の遮断を続ける
 - `api` と `thumbnailer` は同じロールを共有する。どちらかが侵害されれば、もう一方の権限も使える
 - 遮断できているかを、各コンテナから `curl` でIMDSに接続して確かめる（投入前チェックリスト）
 - GPU機の indexer は、tailnet 経由で CPU機の PostgreSQL・Qdrant につなぐ。CPU機は両者をホストの 127.0.0.1 にだけ出し、`tailscale serve --tcp` で tailnet に転送する。tailnet の自分の端末からも届くので、PostgreSQL はパスワード、Qdrant は API キー（2026-12-05 に追加）で守る

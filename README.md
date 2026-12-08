@@ -2,9 +2,9 @@
 
 自分の写真ライブラリを自然言語（日本語）で検索できる、セルフホスト型の画像検索システム。
 
-Kubernetes / GPU推論 / ベクトル検索 / AWS / CI/CD / 運用 を、**自分が実際に使い続けるサービス**を題材に学ぶための個人プロジェクトです。
+GPU推論 / ベクトル検索 / AWS / CI/CD / 運用 を、**自分が実際に使い続けるサービス**を題材に学ぶための個人プロジェクトです。
 
-> **現在のステータス: 普段使い中（Phase 1 完了）**。AWS の CPU機で Docker Compose を動かし、iPhone から検索・写真の追加ができる。本番は Compose のまま運用し、Kubernetes は手元のクラスタで学ぶ（[ADR 0022](docs/decisions/0022-keep-compose-learn-kubernetes-locally.md)）
+> **現在のステータス: 普段使い中（Phase 1 完了）**。AWS の CPU機で Docker Compose を動かし、iPhone から検索・写真の追加ができる。Kubernetes は使わず、Compose で運用を続ける（[ADR 0023](docs/decisions/0023-end-kubernetes-learning.md)）
 
 ## コンセプト
 
@@ -35,7 +35,7 @@ Kubernetes / GPU推論 / ベクトル検索 / AWS / CI/CD / 運用 を、**自�
 | `app/` | Python のサービス（api、thumbnailer、query-embedder、indexer、import-cli）と共通ライブラリ |
 | `web/` | React + Vite + TypeScript の画面 |
 | `deploy/compose/` | Docker Compose（Mac の開発用と AWS の本番用） |
-| `deploy/k8s/` | 手元の Kubernetes（kind）で学ぶためのマニフェスト。本番では使わない |
+| `deploy/k8s/` | 手元の kind で Kubernetes の基本を試したときの記録（2026-12-08 で終了。本番では使わない） |
 | `deploy/aws/` | AWS へのリリース・デプロイの手順とスクリプト |
 | `experiments/phase0a/` | Phase 0a の検証用スクリプト |
 
