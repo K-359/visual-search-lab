@@ -307,6 +307,17 @@ button { cursor: pointer; }
 @media (hover: none) {
   .filter:has(select:focus-visible) { outline: none; }
 }
+/* 検索の言葉から読み取った場所。× で外せる */
+.place-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 4px 10px;
+  color: var(--ink-2);
+  font-size: var(--fs-sm);
+}
+.place-chip span { flex: 1; }
+.place-chip b { color: var(--ink); font-weight: 700; }
 /* 「似た写真」の元の写真。検索バーの下に出す */
 .similar-head {
   display: flex;

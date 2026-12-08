@@ -118,7 +118,10 @@ export function Viewer({
           <Icon name="prev" size={20} />
         </button>
         <div className="glass viewer-info">
-          <span>{formatTaken(image.taken_at)}</span>
+          <span>
+            {formatTaken(image.taken_at)}
+            {image.place && `・${image.place}`}
+          </span>
           <span className="viewer-name">{image.original_name}</span>
         </div>
         <button

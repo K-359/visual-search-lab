@@ -9,7 +9,7 @@ from __future__ import annotations
 import argparse
 import logging
 
-from vsl import db, imaging, queue, storage
+from vsl import db, imaging, places, queue, storage
 from vsl.config import get_settings
 from vsl.worker import Stopper, run_loop, setup_logging
 
@@ -26,6 +26,7 @@ def process_one(conn, store: storage.Storage, row: dict, max_attempts: int) -> N
         log.warning("サムネイルの作成に失敗しました id=%s error=%s", row["id"], type(e).__name__)
         queue.fail(conn, "thumbnail", row["id"], repr(e), max_attempts)
         return
+    place = places.lookup(meta.gps_lat, meta.gps_lon)  # 手元のデータで決める（座標は外部に送らない。ADR 0024）
     queue.complete(conn, "thumbnail", row["id"], {
         "width": meta.width,
         "height": meta.height,
@@ -34,6 +35,8 @@ def process_one(conn, store: storage.Storage, row: dict, max_attempts: int) -> N
         "gps_lat": meta.gps_lat,
         "gps_lon": meta.gps_lon,
         "is_screenshot": meta.is_screenshot,
+        "place_country": place.country if place else None,
+        "place_admin1": place.admin1 if place else None,
     })
 
 

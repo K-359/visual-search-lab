@@ -7,6 +7,7 @@ export type Image = {
   height: number | null;
   taken_at: string | null;
   is_screenshot: boolean | null;
+  place?: string | null; // 都道府県・国（例: 沖縄県、アメリカ合衆国 ハワイ州）
   created_at: string;
   thumbnail_url: string | null;
   preview_url: string | null;
@@ -16,7 +17,9 @@ export type Image = {
   score?: number;
 };
 
-export type SearchResult = { results: Image[]; indexed: boolean; took_ms: number; embed_ms: number };
+// place: 検索の言葉から読み取った場所。その場所の写真（count 件）を先に並べている
+export type PlaceHit = { name: string; word: string; count: number };
+export type SearchResult = { results: Image[]; indexed: boolean; took_ms: number; embed_ms: number; place?: PlaceHit | null };
 export type SimilarResult = { results: Image[]; took_ms: number };
 // 検索の絞り込み。year は写真の日付（撮影日時、なければ写真アプリの日付、なければアップロード日）の年
 export type Filters = { year: number | null; noScreenshots: boolean };
@@ -74,10 +77,12 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 export const api = {
-  search: (q: string, filters: Filters = NO_FILTERS, limit = 60) =>
-    fetch(`/api/search?${filterParams(new URLSearchParams({ q, limit: String(limit) }), filters)}`).then((r) =>
-      json<SearchResult>(r),
-    ),
+  // noPlace: 言葉の中の地名を、場所として読まない
+  search: (q: string, filters: Filters = NO_FILTERS, noPlace = false, limit = 60) => {
+    const p = filterParams(new URLSearchParams({ q, limit: String(limit) }), filters);
+    if (noPlace) p.set("no_place", "true");
+    return fetch(`/api/search?${p}`).then((r) => json<SearchResult>(r));
+  },
   // 保存してあるベクトルで、この写真に見た目の近い写真を探す（この写真自身は含まない）
   similar: (id: string, filters: Filters = NO_FILTERS, limit = 60) =>
     fetch(`/api/images/${id}/similar?${filterParams(new URLSearchParams({ limit: String(limit) }), filters)}`).then(
