@@ -36,6 +36,7 @@
 | [0022](0022-keep-compose-learn-kubernetes-locally.md) | 本番は Docker Compose のまま運用し、Kubernetes は手元で学ぶ | Superseded by 0023 |
 | [0023](0023-end-kubernetes-learning.md) | このプロジェクトでの Kubernetes の学習を終え、本番は Docker Compose で続ける | Accepted |
 | [0024](0024-search-by-place.md) | 場所で探すときは、座標を CPU機の中で都道府県・国に変え、クエリの地名に合う写真を上に並べる | Accepted |
+| [0025](0025-people.md) | ピープルは、CPU機の中で顔を見つけてベクトルにし、まとめた顔に本人が名前を付ける | Accepted |
 
 ## テンプレート
 
