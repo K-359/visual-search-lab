@@ -32,6 +32,34 @@ export type Cursor = string; // 一覧の続きを取るための値（中身は
 export type Status = { counts: Record<Image["status"], number>; total: number };
 export type UploadResult = { name: string; result: "new" | "duplicate" | "error"; error?: string };
 
+// サーバーのインデックスの前処理と同じ長辺の上限（MAX_SIDE）。値を変えたらそろえる
+const QUERY_MAX_SIDE = 1280;
+
+// 送る前に長辺を QUERY_MAX_SIDE に縮める。iPhone の写真（3〜4MB）をそのまま送ると、Tailscale の中継を通るときに
+// 10秒以上かかっていた（2026-12-08）。サーバーも同じ大きさに縮めるので、結果はほとんど変わらない。
+// ブラウザが読めない形式（Safari 以外の HEIC など）や、すでに小さい画像はそのまま送る
+async function shrinkImage(file: File): Promise<Blob> {
+  try {
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" }); // EXIF の回転を反映する
+    const scale = QUERY_MAX_SIDE / Math.max(bitmap.width, bitmap.height);
+    if (scale >= 1 && file.size < 1_500_000) {
+      bitmap.close();
+      return file;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * Math.min(1, scale));
+    canvas.height = Math.round(bitmap.height * Math.min(1, scale));
+    const ctx = canvas.getContext("2d")!;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+    return blob ?? file;
+  } catch {
+    return file;
+  }
+}
+
 async function json<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let detail = `${res.status}`;
@@ -56,9 +84,9 @@ export const api = {
       (r) => json<SimilarResult>(r),
     ),
   // 画像に見た目の近い写真を探す。画像は保存されない。CPU では10秒ほどかかる
-  searchImage: (file: File, filters: Filters = NO_FILTERS, limit = 60) => {
+  searchImage: async (file: File, filters: Filters = NO_FILTERS, limit = 60) => {
     const form = new FormData();
-    form.append("file", file, "query"); // ファイル名は送らない
+    form.append("file", await shrinkImage(file), "query"); // ファイル名は送らない
     return fetch(`/api/search/image?${filterParams(new URLSearchParams({ limit: String(limit) }), filters)}`, {
       method: "POST",
       body: form,
