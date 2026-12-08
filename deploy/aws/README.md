@@ -92,6 +92,16 @@ AWS を変える作業（デプロイ、CPU機での操作など）は、Claude 
 
 Docker Desktop を起動しておく。amd64 のイメージを Mac（arm64）でビルドするので時間がかかる。ml のイメージは CUDA 入りの PyTorch を含み、数GBある（GPU機と同じイメージを使う）。
 
+Mac の Docker Desktop は、ほかの開発（iOS シミュレータなど）を邪魔しないよう、次のように絞ってある（2026-12-08）。ml のイメージを作ると、VM が上限までファイルキャッシュでメモリを使い、ビルドキャッシュと手元のイメージのコピーでディスクも 24GB 使っていた。
+
+| 設定 | 値 | 場所 |
+|---|---|---|
+| メモリ | 4GB | Settings → Resources（`settings-store.json` の `MemoryMiB`） |
+| ビルドキャッシュ | 10GB まで（超えたら古い順に消える） | `~/.docker/daemon.json` の `builder.gc.defaultKeepStorage` |
+| push したイメージの手元のコピー | 残さない | `release.sh` の最後で消す |
+
+`release.sh` は作業ツリーからビルドするので、実行中は `app/`・`web/` を編集しない（ビルドの途中の変更がイメージに入る）。
+
 ```bash
 deploy/aws/release.sh
 ```
