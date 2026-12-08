@@ -1,7 +1,11 @@
 import io
+import os
 
+import psycopg
 import pytest
 from PIL import ExifTags, Image
+
+from vsl import db
 
 
 @pytest.fixture
@@ -26,3 +30,21 @@ def png_screenshot() -> bytes:
     buf = io.BytesIO()
     Image.new("RGBA", (1170, 2532), (0, 0, 0, 0)).save(buf, "PNG")
     return buf.getvalue()
+
+
+@pytest.fixture
+def conn():
+    """PostgreSQL の接続。一時テーブルの images を使うので、本物のデータに触れない。
+
+    つながらなければ飛ばす。CI では VSL_REQUIRE_DB=1 にして、飛ばさずに失敗させる（黙って飛ばされるのを防ぐ）。
+    """
+    try:
+        c = db.connect()
+    except psycopg.OperationalError:
+        if os.environ.get("VSL_REQUIRE_DB") == "1":
+            raise
+        pytest.skip("PostgreSQL に接続できません")
+    db.migrate(c)
+    c.execute("CREATE TEMP TABLE images (LIKE public.images INCLUDING ALL)")
+    yield c
+    c.close()

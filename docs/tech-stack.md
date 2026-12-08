@@ -25,7 +25,7 @@
 | 閉域網 | Tailscale | 確定 | 公開不要でiPhone・Macから安全にアクセスできる。費用もほぼかからない | [0004](decisions/0004-tailscale-and-on-demand-start.md) |
 | 起動 | iOSショートカット → AWS Lambda（EC2 Start） | 確定 | 停止中はTailscale上でもオフラインのため、閉域網の外に起動手段が必要 | [0004](decisions/0004-tailscale-and-on-demand-start.md) |
 | クラウド | AWS（東京リージョン） | 仮 | 個人写真を国内に置く。GPUのSpot在庫は要確認 | ― |
-| CI/CD | GitHub Actions | 仮 | 未議論 | ― |
+| CI/CD | GitHub Actions | 確定 | テストと web のビルドだけ。イメージのビルドとデプロイは手元のスクリプトで行う | ― |
 | GitOps | Argo CD | 将来 | Phase 4以降 | ― |
 | IaC | Terraform | 確定 | 情報量が多く学習の汎用性が高い。必要ならOpenTofuへ移行可能 | [0010](decisions/0010-iac-terraform.md) |
 | コンテナレジストリ | Amazon ECR | 確定 | 数GBのMLイメージを同じリージョンのEC2へ速くpullできる | [0009](decisions/0009-container-registry-ecr.md) |

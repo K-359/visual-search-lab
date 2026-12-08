@@ -59,7 +59,9 @@ HF_HUB_OFFLINE=1 deploy/compose/dev-native.sh python -m vsl.indexer --exit-when-
 deploy/compose/dev-native.sh pytest app/tests -q
 ```
 
-キューのテストは Compose の PostgreSQL を使う（一時テーブルを使うので、開発用のデータには触れない）。動いていなければ飛ばす。
+キューと一覧のテストは Compose の PostgreSQL を使う（一時テーブルを使うので、開発用のデータには触れない）。動いていなければ飛ばす。
+
+push と PR のたびに、GitHub Actions でも同じテストと web のビルドを動かす（`.github/workflows/ci.yml`）。CI では `VSL_REQUIRE_DB=1` にして、PostgreSQL のテストを飛ばさずに失敗させる。torch を使う2件は ml を入れないので飛ばされる。
 
 ## 片付け
 
