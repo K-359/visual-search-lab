@@ -24,6 +24,7 @@ class Filters:
     year: int | None = None
     no_screenshots: bool = False
     place: tuple[str, str] | None = None  # (payload のキー, 値)。例: ("place_admin1", "沖縄県")
+    ids: tuple[str, ...] | None = None  # この写真の中だけで探す（名前の付いた人が写っている写真。ADR 0025）
 
     def to_qdrant(self, exclude_id: uuid.UUID | None = None) -> models.Filter | None:
         must: list = []
@@ -37,6 +38,8 @@ class Filters:
             )
         if self.place is not None:
             must.append(models.FieldCondition(key=self.place[0], match=models.MatchValue(value=self.place[1])))
+        if self.ids is not None:
+            must.append(models.HasIdCondition(has_id=list(self.ids)))
         if self.no_screenshots:
             must_not.append(models.FieldCondition(key="is_screenshot", match=models.MatchValue(value=True)))
         if exclude_id is not None:

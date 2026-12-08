@@ -108,15 +108,18 @@ CPUノード・GPUノード ──VPCゲートウェイエンドポイント─�
 | GET | `/api/images/{id}/thumbnail` | サムネイル（位置情報なし） |
 | GET | `/api/images/{id}/preview` | プレビュー（位置情報なし） |
 | GET | `/api/images/{id}/original` | 原本（位置情報あり） |
-| GET | `/api/search?q=&limit=&year=&no_screenshots=&no_place=` | テキスト検索。year は写真の日付の年、no_screenshots でスクショを除く。q の都道府県・州・国の名前を読み取り、その場所の写真を先に並べる（no_place で読まない。[ADR 0024](decisions/0024-search-by-place.md)） |
+| GET | `/api/search?q=&limit=&year=&no_screenshots=&no_place=&no_person=` | テキスト検索。year は写真の日付の年、no_screenshots でスクショを除く。q の都道府県・州・国の名前を読み取り、その場所の写真を先に並べる（no_place で読まない。[ADR 0024](decisions/0024-search-by-place.md)）。q に名前を付けた人の名前があれば、その人の写真を先に並べ、名前は Embedding に渡さない。名前だけなら、その人の写真を新しい順に返す（no_person で読まない。[ADR 0025](decisions/0025-people.md)） |
 | POST | `/api/search/image?limit=&year=&no_screenshots=` | 画像で検索（multipart の `file`）。画像は保存しない。query-embedder がインデックスと同じ前処理で Embedding にする |
 | GET | `/api/years` | 写真の日付の年ごとの枚数（検索の年の選択肢） |
 | GET | `/api/images/{id}/similar?limit=&year=&no_screenshots=` | この写真に見た目の近い写真（保存してあるベクトルで探す。この写真自身は除く） |
 | GET | `/api/people` | 名前を付けた人と、名前のない顔のまとまり（[ADR 0025](decisions/0025-people.md)）。顔のベクトルは返さない |
 | GET | `/api/people/clusters/{n}` | まとまりの顔（名前を付ける前に見る） |
 | POST | `/api/people` | まとまりに名前を付ける（`{cluster, name}`）。同じ名前の人がいれば、その人に足す |
-| PATCH | `/api/people/{id}` | 名前を変える |
+| PATCH | `/api/people/{id}` | 名前を変える（`{name, merge}`）。同じ名前の人がいれば 409、merge ならその人にまとめる |
 | GET | `/api/people/{id}/images?limit=&offset=` | その人が写っている写真（写真の日付の新しい順） |
+| DELETE | `/api/people/{id}` | 名前を消す（顔は名前のない状態に戻る） |
+| GET | `/api/people/{id}/faces?limit=&offset=` | その人の顔（自動で結び付けた顔、小さい顔から） |
+| POST | `/api/people/{id}/faces/remove` | 「この人ではない」顔を外す（`{face_ids}`）。自動で結び付けるときも、この人には戻さない |
 | GET | `/api/faces/{id}/thumbnail` | 顔の切り抜き。保存せず、プレビューから作る（[ADR 0026](decisions/0026-faces-worker-without-aws.md)） |
 | GET | `/api/status` | 状態ごとの件数 |
 | POST | `/api/images/{id}/retry` | 失敗した画像の再投入 |

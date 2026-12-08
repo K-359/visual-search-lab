@@ -75,6 +75,7 @@ def test_dbscan_empty_and_summary():
 def fconn(conn):
     """一時テーブルの faces（本物のデータに触れない）。images も conftest の一時テーブル。"""
     conn.execute("CREATE TEMP TABLE faces (LIKE public.faces INCLUDING ALL)")
+    conn.execute("CREATE TEMP TABLE face_not_person (LIKE public.face_not_person INCLUDING ALL)")
     return conn
 
 
@@ -201,3 +202,42 @@ def test_worker_waits_when_api_is_unreachable(fconn):
         assert w.step() == 1
     row = fconn.execute("SELECT faces_at, faces_error FROM images WHERE id = %s", (i,)).fetchone()
     assert row["faces_at"] is not None and row["faces_error"] is None
+
+
+def test_decide_needs_similarity_votes_and_margin():
+    persons = np.array([1, 1, 1, 2, 2])
+    sims = np.array([
+        [0.80, 0.75, 0.10, 0.20, 0.10],  # 1 に近い → 1
+        [0.80, 0.10, 0.10, 0.20, 0.10],  # 1 の顔1つだけに近い（票が足りない）
+        [0.80, 0.75, 0.10, 0.75, 0.72],  # 1 と 2 の差が小さい（家族を取り違えない）
+        [0.60, 0.55, 0.10, 0.20, 0.10],  # 類似度が足りない
+        [0.80, 0.75, 0.10, 0.20, 0.10],  # 1 は「この人ではない」と外されている
+    ], dtype=np.float32)
+    rejected = [set(), set(), set(), set(), {1}]
+    assert faces.decide(sims, persons, rejected) == [1, None, None, None, None]
+    assert faces.decide(sims, np.array([], dtype=np.int64), rejected) == [None] * 5
+
+
+def test_worker_assigns_new_faces_to_named_people(fconn):
+    rng = np.random.default_rng(5)
+    ref_img = _insert(fconn, "received")  # worker の対象にしない
+    group = _group(rng, 5, 0.1).astype(np.float32)
+    faces.save(fconn, ref_img, [faces.Face((0, 0, 0.1, 0.1), 0.95, 80, v) for v in group[:4]])
+    fconn.execute("UPDATE faces SET person_id = 7, assigned_by = 'cluster'")  # 名前を付けた人（ID 7）
+    new = _insert(fconn, "indexed")
+    stranger = _group(rng, 1, 0.0)[0].astype(np.float32)
+
+    def detect(bgr):
+        return [faces.Face((0, 0, 0.1, 0.1), 0.95, 80, group[4]), faces.Face((0.5, 0, 0.1, 0.1), 0.95, 80, stranger),
+                faces.Face((0, 0.5, 0.05, 0.05), 0.95, 25, group[4])]  # 小さい顔は結び付けない
+
+    with ThreadPoolExecutor(1) as pool:
+        w = faces.Worker(fconn, lambda r: _webp(), detect, pool, batch=4)
+        while w.step():
+            pass
+    rows = fconn.execute(
+        "SELECT size_px, person_id, assigned_by FROM faces WHERE image_id = %s ORDER BY id", (new,)).fetchall()
+    assert [(r["person_id"], r["assigned_by"]) for r in rows] == [(7, "auto"), (None, None), (None, None)]
+    assert w.stats["assigned"] == 1
+    # 自動で結び付けた顔は、次の判断の基準にしない
+    assert len(faces.load_references(fconn).person_ids) == 4

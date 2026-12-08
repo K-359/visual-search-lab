@@ -19,7 +19,16 @@ export type Image = {
 
 // place: 検索の言葉から読み取った場所。その場所の写真（count 件）を先に並べている
 export type PlaceHit = { name: string; word: string; count: number };
-export type SearchResult = { results: Image[]; indexed: boolean; took_ms: number; embed_ms: number; place?: PlaceHit | null };
+// person: 検索の言葉から読み取った、名前を付けた人。その人の写真（count 件）を先に並べている
+export type PersonHit = { id: number; name: string; count: number };
+export type SearchResult = {
+  results: Image[];
+  indexed: boolean;
+  took_ms: number;
+  embed_ms: number;
+  place?: PlaceHit | null;
+  person?: PersonHit | null;
+};
 export type SimilarResult = { results: Image[]; took_ms: number };
 // 検索の絞り込み。year は写真の日付（撮影日時、なければ写真アプリの日付、なければアップロード日）の年
 export type Filters = { year: number | null; noScreenshots: boolean };
@@ -81,10 +90,11 @@ async function json<T>(res: Response): Promise<T> {
 }
 
 export const api = {
-  // noPlace: 言葉の中の地名を、場所として読まない
-  search: (q: string, filters: Filters = NO_FILTERS, noPlace = false, limit = 60) => {
+  // noPlace: 言葉の中の地名を、場所として読まない。noPerson: 名前を、人として読まない
+  search: (q: string, filters: Filters = NO_FILTERS, noPlace = false, noPerson = false, limit = 60) => {
     const p = filterParams(new URLSearchParams({ q, limit: String(limit) }), filters);
     if (noPlace) p.set("no_place", "true");
+    if (noPerson) p.set("no_person", "true");
     return fetch(`/api/search?${p}`).then((r) => json<SearchResult>(r));
   },
   // 保存してあるベクトルで、この写真に見た目の近い写真を探す（この写真自身は含まない）
@@ -123,12 +133,30 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ cluster, name }),
     }).then((r) => json<{ id: number; name: string; added_faces: number }>(r)),
-  renamePerson: (id: number, name: string) =>
+  // 同じ名前の人がいると 409。merge なら、その人にまとめる（返る id はまとめた先の人）
+  renamePerson: (id: number, name: string, merge = false) =>
     fetch(`/api/people/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
-    }).then((r) => json<{ id: number; name: string }>(r)),
+      body: JSON.stringify({ name, merge }),
+    }).then(async (r) => {
+      if (r.status === 409) return { conflict: true as const };
+      return { conflict: false as const, ...(await json<{ id: number; name: string }>(r)) };
+    }),
+  // 名前を消す。顔は名前のない状態に戻る
+  deletePerson: (id: number) => fetch(`/api/people/${id}`, { method: "DELETE" }).then((r) => json<{ deleted: boolean }>(r)),
+  // その人の顔（自動で結び付けた顔、小さい顔から）
+  personFaces: (id: number, offset = 0, limit = 60) =>
+    fetch(`/api/people/${id}/faces?offset=${offset}&limit=${limit}`).then((r) =>
+      json<{ faces: { id: number; url: string; auto: boolean }[]; total: number; next: number | null }>(r),
+    ),
+  // 「この人ではない」顔を外す
+  removeFaces: (id: number, faceIds: number[]) =>
+    fetch(`/api/people/${id}/faces/remove`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ face_ids: faceIds }),
+    }).then((r) => json<{ removed: number }>(r)),
   personImages: (id: number, offset = 0, limit = 120) =>
     fetch(`/api/people/${id}/images?offset=${offset}&limit=${limit}`).then((r) => json<PersonImages>(r)),
   status: () => fetch("/api/status").then((r) => json<Status>(r)),

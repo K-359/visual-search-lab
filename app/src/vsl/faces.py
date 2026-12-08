@@ -5,6 +5,7 @@
     python -m vsl.faces worker --limit 400         # 400枚だけ処理して、かかった時間を出す
     python -m vsl.faces cluster --sweep 0.4,0.45,0.5,0.55  # しきい値ごとのまとまり方（数だけ）を比べる
     python -m vsl.faces cluster                    # まとめた結果を faces.cluster に書く（既定 0.65・5）
+    python -m vsl.faces assign --dry-run           # 名前のない顔のうち、名前の付いた人に結び付けられる数
     python -m vsl.faces stats                      # 処理の進み具合と顔の数
     python -m vsl.faces retry                      # 探せなかった写真を、もう一度探す対象に戻す
     python -m vsl.faces purge-all --yes            # 顔のデータを全部消す（先に faces ワーカーを止める）
@@ -150,10 +151,11 @@ class Worker:
     """
 
     def __init__(self, conn, fetch: Fetch, detect: Detect, pool: ThreadPoolExecutor,
-                 batch: int, limit: int | None = None) -> None:
+                 batch: int, limit: int | None = None, auto_assign: bool = True) -> None:
         self.conn, self.fetch, self.detect, self.pool = conn, fetch, detect, pool
-        self.batch, self.limit = batch, limit
-        self.stats = {"images": 0, "faces": 0, "errors": 0, "sec": 0.0}
+        self.batch, self.limit, self.auto_assign = batch, limit, auto_assign
+        self.refs: References | None = None
+        self.stats = {"images": 0, "faces": 0, "errors": 0, "assigned": 0, "sec": 0.0}
 
     def _load(self, row: dict) -> np.ndarray:
         return decode(self.fetch(row))
@@ -190,12 +192,17 @@ class Worker:
             done += 1
         if done == 0:
             return 0
+        if self.auto_assign and found:
+            # 名前の付いた人に、この写真たちの顔を結び付ける（ADR 0025）
+            self.refs = refresh_references(self.conn, self.refs)
+            ids = [r["id"] for r in rows[:done]]
+            self.stats["assigned"] += sum(assign_faces(self.conn, self.refs, image_ids=ids).values())
         self.stats["images"] += done
         self.stats["faces"] += found
         self.stats["sec"] += time.perf_counter() - t
-        log.info("%d 枚で顔 %d 個（累計 %d 枚・顔 %d 個・失敗 %d 枚、%.2f 枚/s）",
-                 done, found, self.stats["images"], self.stats["faces"], self.stats["errors"],
-                 self.stats["images"] / self.stats["sec"])
+        log.info("%d 枚で顔 %d 個（累計 %d 枚・顔 %d 個・人に結び付けた顔 %d 個・失敗 %d 枚、%.2f 枚/s）",
+                 done, found, self.stats["images"], self.stats["faces"], self.stats["assigned"],
+                 self.stats["errors"], self.stats["images"] / self.stats["sec"])
         return done
 
 
@@ -270,15 +277,20 @@ def summarize(labels: np.ndarray) -> dict:
     }
 
 
+def _matrix(rows: list[dict]) -> np.ndarray:
+    """行の embedding を (行数, 次元) の行列にする（0行でも形を保つ）。"""
+    if not rows:
+        return np.zeros((0, 128), dtype=np.float32)
+    return np.array([r["embedding"] for r in rows], dtype=np.float32)
+
+
 def load_for_clustering(conn) -> tuple[list[int], np.ndarray]:
     rows = conn.execute(
         "SELECT id, embedding FROM faces WHERE size_px >= %s AND score >= %s AND model = %s"
         " AND person_id IS NULL ORDER BY id",  # 名前を付けた顔はまとめ直さない
         (ASSIGN_MIN_PX, ASSIGN_MIN_SCORE, MODEL),
     ).fetchall()
-    ids = [r["id"] for r in rows]
-    x = np.array([r["embedding"] for r in rows], dtype=np.float32).reshape(len(rows), -1)
-    return ids, x
+    return [r["id"] for r in rows], _matrix(rows)
 
 
 def write_clusters(conn, ids: list[int], labels: np.ndarray) -> None:
@@ -289,6 +301,102 @@ def write_clusters(conn, ids: list[int], labels: np.ndarray) -> None:
             "UPDATE faces f SET cluster = v.c FROM unnest(%s::bigint[], %s::int[]) AS v(id, c) WHERE f.id = v.id",
             ([i for i, k in zip(ids, keep, strict=True) if k], labels[keep].tolist()),
         )
+
+
+# --- 名前の付いた人に、新しい顔を結び付ける ---------------------------------------
+
+ASSIGN_SIM = DEFAULT_SIM  # いちばん近い人の顔との類似度の下限（まとめるときと同じ）
+ASSIGN_MARGIN = 0.1  # 2番目に近い別の人との差の下限。似た家族の顔を取り違えないようにする
+ASSIGN_VOTES = 2  # その人の顔のうち、ASSIGN_SIM 以上のものがこの数以上（1つの顔だけに似ている、を避ける）
+
+
+@dataclass
+class References:
+    """名前の付いた人の確認済みの顔（まとまりに名前を付けた・手で結び付けた）。自動で結び付けた顔は含めない。"""
+
+    person_ids: np.ndarray
+    x: np.ndarray
+    signature: tuple
+
+
+def _references_signature(conn) -> tuple:
+    r = conn.execute(
+        "SELECT count(*) AS n, coalesce(sum(person_id), 0) AS s, coalesce(max(id), 0) AS m"
+        " FROM faces WHERE assigned_by IN ('cluster', 'manual')"
+    ).fetchone()
+    return (r["n"], int(r["s"]), r["m"])
+
+
+def load_references(conn) -> References:
+    sig = _references_signature(conn)
+    rows = conn.execute(
+        "SELECT person_id, embedding FROM faces"
+        " WHERE assigned_by IN ('cluster', 'manual') AND person_id IS NOT NULL AND model = %s",
+        (MODEL,),
+    ).fetchall()
+    return References(np.array([r["person_id"] for r in rows], dtype=np.int64), _matrix(rows), sig)
+
+
+def refresh_references(conn, refs: References | None) -> References:
+    """名前を付けた・外したなどで確認済みの顔が変わっていれば、読み直す。"""
+    if refs is not None and refs.signature == _references_signature(conn):
+        return refs
+    return load_references(conn)
+
+
+def decide(sims: np.ndarray, person_ids: np.ndarray, rejected: list[set[int]]) -> list[int | None]:
+    """顔ごとに、結び付ける人を決める（決められなければ None）。sims は (顔, 確認済みの顔) の類似度。"""
+    persons = np.unique(person_ids)
+    if len(persons) == 0:
+        return [None] * len(sims)
+    best = np.empty((len(sims), len(persons)), dtype=np.float32)
+    votes = np.empty((len(sims), len(persons)), dtype=np.int64)
+    for k, p in enumerate(persons):
+        sub = sims[:, person_ids == p]
+        best[:, k] = sub.max(axis=1)
+        votes[:, k] = (sub >= ASSIGN_SIM).sum(axis=1)
+    out: list[int | None] = []
+    for i in range(len(sims)):
+        order = np.argsort(-best[i])
+        top = order[0]
+        second = best[i, order[1]] if len(persons) > 1 else -1.0
+        ok = (best[i, top] >= ASSIGN_SIM and votes[i, top] >= ASSIGN_VOTES
+              and best[i, top] - second >= ASSIGN_MARGIN and int(persons[top]) not in rejected[i])
+        out.append(int(persons[top]) if ok else None)
+    return out
+
+
+def assign_faces(conn, refs: References, image_ids: list | None = None, dry_run: bool = False,
+                 chunk: int = 1024) -> dict[int, int]:
+    """名前のない、まとめる対象の大きさの顔を、名前の付いた人に結び付ける。人ごとの数を返す。"""
+    if len(refs.person_ids) == 0:
+        return {}
+    sql = (
+        "SELECT f.id, f.embedding, coalesce(array_agg(n.person_id) FILTER (WHERE n.person_id IS NOT NULL), '{}')"
+        " AS rejected FROM faces f LEFT JOIN face_not_person n ON n.face_id = f.id"
+        " WHERE f.person_id IS NULL AND f.size_px >= %s AND f.score >= %s AND f.model = %s"
+    )
+    params: list = [ASSIGN_MIN_PX, ASSIGN_MIN_SCORE, MODEL]
+    if image_ids is not None:
+        sql += " AND f.image_id = ANY(%s)"
+        params.append(image_ids)
+    rows = conn.execute(sql + " GROUP BY f.id ORDER BY f.id", params).fetchall()
+    pairs: list[tuple[int, int]] = []
+    for i in range(0, len(rows), chunk):
+        part = rows[i:i + chunk]
+        x = np.array([r["embedding"] for r in part], dtype=np.float32)
+        chosen = decide(x @ refs.x.T, refs.person_ids, [set(r["rejected"]) for r in part])
+        pairs += [(r["id"], p) for r, p in zip(part, chosen, strict=True) if p is not None]
+    if pairs and not dry_run:
+        conn.execute(
+            "UPDATE faces f SET person_id = v.p, assigned_by = 'auto'"
+            " FROM unnest(%s::bigint[], %s::bigint[]) AS v(id, p) WHERE f.id = v.id AND f.person_id IS NULL",
+            ([a for a, _ in pairs], [b for _, b in pairs]),
+        )
+    counts: dict[int, int] = {}
+    for _, p in pairs:
+        counts[p] = counts.get(p, 0) + 1
+    return counts
 
 
 # --- コマンド -------------------------------------------------------------------
@@ -316,7 +424,9 @@ def stats(conn) -> dict:
         SELECT count(*) AS faces,
                count(*) FILTER (WHERE size_px >= %s AND score >= %s) AS assignable,
                count(*) FILTER (WHERE cluster IS NOT NULL) AS clustered,
-               count(DISTINCT cluster) AS clusters
+               count(DISTINCT cluster) AS clusters,
+               count(*) FILTER (WHERE person_id IS NOT NULL) AS with_person,
+               count(*) FILTER (WHERE assigned_by = 'auto') AS auto_assigned
         FROM faces
         """,
         (ASSIGN_MIN_PX, ASSIGN_MIN_SCORE),
@@ -342,6 +452,8 @@ def main(argv: list[str] | None = None) -> None:
     c.add_argument("--sim", type=float, default=DEFAULT_SIM, help="同じ人とみなす cosine 類似度")
     c.add_argument("--min-samples", type=int, default=DEFAULT_MIN_SAMPLES)
     c.add_argument("--sweep", help="カンマ区切りのしきい値ごとに、まとまり方の数だけを出す（書き込まない）")
+    a = sub.add_parser("assign", help="名前のない顔を、名前の付いた人に結び付ける（既存の写真に一度だけ）")
+    a.add_argument("--dry-run", action="store_true", help="数だけ出して、書き込まない")
     sub.add_parser("stats", help="処理の進み具合と顔の数")
     sub.add_parser("retry", help="探せなかった写真を、もう一度探す対象に戻す")
     p = sub.add_parser("purge-all", help="顔のデータを全部消す（先に faces ワーカーを止める）")
@@ -379,6 +491,12 @@ def main(argv: list[str] | None = None) -> None:
             write_clusters(conn, ids, labels)
             _print({"sim": args.sim, "min_samples": args.min_samples, **summarize(labels),
                     "sec": round(time.perf_counter() - t, 1)})
+        elif args.cmd == "assign":
+            refs = load_references(conn)
+            counts = assign_faces(conn, refs, dry_run=args.dry_run)
+            _print({"dry_run": args.dry_run, "references": int(len(refs.person_ids)),
+                    "people": int(len(np.unique(refs.person_ids))), "assigned": sum(counts.values()),
+                    "per_person": sorted(counts.values(), reverse=True)})
         elif args.cmd == "stats":
             _print(stats(conn))
         elif args.cmd == "retry":
