@@ -33,6 +33,7 @@ AWS を変える作業（デプロイ、CPU機での操作など）は、Claude 
 | ときどき | 失敗した写真がないか見る | 「状況」タブ。失敗があれば「再試行」 |
 | 月に1回 | セキュリティ更新（イメージ） | ベースイメージと Python・npm のパッケージの修正を取り込み、`release.sh` でビルドし直して（`IMAGES_FROM` は付けない）、ECR のスキャン結果を見てから `deploy.sh` |
 | 月に1回 | セキュリティ更新（CPU機の OS・Tailscale・Docker） | SSM で `sudo dnf check-release-update` を見て、`sudo dnf upgrade --releasever=latest -y` の後に再起動する。Amazon Linux 2023 は、AMI の版に固定されていて自動では更新しない [要確認] |
+| 月に1回 | 顔をまとめ直す（ピープル） | 新しい写真に写った、名前のまだない人をまとまりの一覧に出す。CPU機で `sudo touch /run/vsl-keep-awake` を置き、`sudo docker exec vsl-faces-1 python -m vsl.faces cluster` を実行して、目印を消す。名前を付けた顔は動かない。名前のない顔のまとまりの番号は振り直される（[ADR 0025](../../docs/decisions/0025-people.md)） |
 | 数か月に1回 | 外付け SSD のオフラインのコピーを新しくする | iPhone から足した写真は、S3 と iPhone にしかない。[photo-export.md](../../docs/setup/photo-export.md) の手順で、新しい分を SSD に書き出す |
 | 2027年7月まで | クレジットの終了（2027-08-01）に備える | 終了後は、止めている間も月 $8 ほど（EBS・S3・ECR）かかる。続けるか、費用を下げるかを決める |
 | 任意 | 起動用のトークンを作り直す | 以前スクリーンショットに一部が写った。SSM パラメータを替え、iPhone のショートカットを直す |
@@ -42,6 +43,7 @@ AWS を変える作業（デプロイ、CPU機での操作など）は、Claude 
 - 使われていなければ30分で止まる（[ADR 0019](../../docs/decisions/0019-start-lambda-and-idle-stop.md)）
 - PostgreSQL のバックアップ（起動の15分後、6時間ごと、止まる直前。30日で消える）
 - デプロイのときに、使っていない古いイメージを消す
+- 新しい写真の顔を探し、名前を付けた人に近い顔は自動で結び付ける（faces。[ADR 0025](../../docs/decisions/0025-people.md)）
 - 費用が月 $20 を超えそうなら、予算のアラートがメールで届く
 - push のたびに、GitHub Actions でテストと web のビルド
 

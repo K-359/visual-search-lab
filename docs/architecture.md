@@ -79,7 +79,7 @@ CPUノード・GPUノード ──VPCゲートウェイエンドポイント─�
 
 ### 5.3 インデックス作成
 
-1. 手動でGPUノードを作成（MVP。将来は未処理件数に応じて自動化）
+1. 全件を作り直すときだけ、手動でGPUノードを作成する（自動化はしない。毎週の追加分は CPU機の indexer が処理する。[ADR 0021](decisions/0021-cpu-indexer-for-weekly-uploads.md)）
 2. `indexer` が `thumbnailed` の画像をバッチで取得 → S3から原本取得 → 前処理 → Embedding → Qdrantにupsert → `indexed`
 3. 未処理がなくなったらGPUノードを削除
 
