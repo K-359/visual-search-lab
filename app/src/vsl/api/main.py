@@ -323,15 +323,31 @@ def search(q: Annotated[str, Query(min_length=1, max_length=200)], limit: Annota
         # モデルや前処理が違うベクトル同士を比べても意味がない
         raise HTTPException(503, f"検索用のモデル（{expected}）とインデックス（{target}）が一致しません")
     hits = vectors.search(qc, body["vectors"][0], limit)
-    with _conn() as conn:
-        rows = {r["id"]: r for r in conn.execute("SELECT * FROM images WHERE id = ANY(%s)", ([h[0] for h in hits],))}
-    results = [{**_image_out(rows[i]), "score": round(s, 4)} for i, s in hits if i in rows]
     return {
-        "results": results,
+        "results": _hits_out(hits),
         "indexed": target is not None,
         "took_ms": round((time.perf_counter() - t) * 1000),
         "embed_ms": round(embed_ms),
     }
+
+
+@app.get("/api/images/{image_id}/similar")
+def similar(image_id: uuid.UUID, limit: Annotated[int, Query(ge=1, le=100)] = 60) -> dict:
+    """この写真に見た目の近い写真。保存してあるベクトルで探すので、Embedding は作らない。"""
+    t = time.perf_counter()
+    with _conn() as conn:
+        _get_row(conn, image_id)  # なければ 404
+    hits = vectors.similar(state["qdrant"], image_id, limit)
+    if hits is None:
+        raise HTTPException(409, "この写真はまだインデックスがないので、似た写真を探せません")
+    return {"results": _hits_out(hits), "took_ms": round((time.perf_counter() - t) * 1000)}
+
+
+def _hits_out(hits: list[tuple[uuid.UUID, float]]) -> list[dict]:
+    """Qdrant の結果に、PostgreSQL の画像の情報を付ける。PostgreSQL にない（消した）画像は外す。"""
+    with _conn() as conn:
+        rows = {r["id"]: r for r in conn.execute("SELECT * FROM images WHERE id = ANY(%s)", ([h[0] for h in hits],))}
+    return [{**_image_out(rows[i]), "score": round(s, 4)} for i, s in hits if i in rows]
 
 
 def main() -> None:

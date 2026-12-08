@@ -19,6 +19,7 @@ type OnOpen = (images: Image[], index: number) => void;
 export default function App() {
   const [tab, setTab] = useState<Tab>("search");
   const [viewing, setViewing] = useState<Viewing | null>(null);
+  const [similarTo, setSimilarTo] = useState<Image | null>(null); // 「似た写真」の元の写真
   const open: OnOpen = useCallback((images, index) => setViewing({ images, index }), []);
   const processing = useProcessing();
   const pick = (t: Tab) => {
@@ -28,7 +29,7 @@ export default function App() {
   return (
     <>
       <main className="page">
-        {tab === "search" && <SearchPage onOpen={open} />}
+        {tab === "search" && <SearchPage onOpen={open} similarTo={similarTo} onSimilarClear={() => setSimilarTo(null)} />}
         {tab === "photos" && <PhotosPage onOpen={open} />}
         {tab === "upload" && <UploadPage onUploaded={processing.refresh} />}
         {tab === "status" && <StatusPage onOpen={open} processing={processing} />}
@@ -41,6 +42,12 @@ export default function App() {
           index={viewing.index}
           onMove={(index) => setViewing({ ...viewing, index })}
           onClose={() => setViewing(null)}
+          onSimilar={(image) => {
+            setViewing(null);
+            setSimilarTo(image);
+            setTab("search");
+            window.scrollTo({ top: 0 });
+          }}
         />
       )}
     </>
@@ -127,7 +134,15 @@ function Grid({ images, onOpen }: { images: Image[]; onOpen: OnOpen }) {
   );
 }
 
-function SearchPage({ onOpen }: { onOpen: OnOpen }) {
+function SearchPage({
+  onOpen,
+  similarTo,
+  onSimilarClear,
+}: {
+  onOpen: OnOpen;
+  similarTo: Image | null;
+  onSimilarClear: () => void;
+}) {
   const [q, setQ] = useState("");
   const [results, setResults] = useState<Image[] | null>(null);
   const [info, setInfo] = useState("");
@@ -135,10 +150,39 @@ function SearchPage({ onOpen }: { onOpen: OnOpen }) {
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
 
+  // 写真のビューアーで「似た写真」を押したとき
+  useEffect(() => {
+    if (!similarTo) return;
+    let alive = true;
+    setQ("");
+    setBusy(true);
+    setError("");
+    api
+      .similar(similarTo.id)
+      .then((res) => {
+        if (!alive) return;
+        setResults(res.results);
+        setInfo(`${res.results.length} 件`); // ベクトルを作らないので、ほぼ一瞬で返る
+      })
+      .catch((err) => alive && setError(`似た写真を探せませんでした（${(err as Error).message}）`))
+      .finally(() => alive && setBusy(false));
+    return () => {
+      alive = false;
+    };
+  }, [similarTo]);
+
+  const clearSimilar = () => {
+    onSimilarClear();
+    setResults(null);
+    setInfo("");
+    setError("");
+  };
+
   const run = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!q.trim()) return;
     input.current?.blur(); // キーボードを閉じて結果を見せる
+    if (similarTo) onSimilarClear();
     setBusy(true);
     setError("");
     try {
@@ -168,12 +212,21 @@ function SearchPage({ onOpen }: { onOpen: OnOpen }) {
         />
         {busy && <span className="spinner" aria-label="検索中" />}
       </form>
+      {similarTo && (
+        <div className="similar-head glass">
+          {similarTo.thumbnail_url && <img src={similarTo.thumbnail_url} alt="" />}
+          <span>この写真に似た写真</span>
+          <button className="similar-clear" onClick={clearSimilar} aria-label="似た写真の表示をやめる">
+            <Icon name="close" size={18} />
+          </button>
+        </div>
+      )}
       {error && <p className="error">{error}</p>}
       {info && !error && <p className="note">{info}</p>}
       {results ? (
         <Grid images={results} onOpen={onOpen} />
       ) : (
-        <p className="empty">撮った写真を、言葉で探せます。場所・物・出来事・色など、思い出せることを入れてください。</p>
+        <p className="empty">撮った写真を、言葉で探せます。場所・物・出来事・色など、思い出せることを入れてください。写真を開いて右上のボタンを押すと、その写真に似た写真も探せます。</p>
       )}
     </section>
   );

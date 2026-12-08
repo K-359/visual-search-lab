@@ -14,11 +14,13 @@ export function Viewer({
   index,
   onMove,
   onClose,
+  onSimilar,
 }: {
   images: Image[];
   index: number;
   onMove: (index: number) => void;
   onClose: () => void;
+  onSimilar: (image: Image) => void;
 }) {
   const image = images[index];
   const [dragY, setDragY] = useState(0);
@@ -93,9 +95,16 @@ export function Viewer({
         <span className="glass viewer-count">
           {index + 1} / {images.length}
         </span>
-        <a className="glass round" href={image.original_url} target="_blank" rel="noreferrer" aria-label="原本を開く">
-          <Icon name="original" size={20} />
-        </a>
+        <span className="viewer-actions">
+          {image.status === "indexed" && (
+            <button className="glass round" onClick={() => onSimilar(image)} aria-label="似た写真を探す">
+              <Icon name="similar" size={20} />
+            </button>
+          )}
+          <a className="glass round" href={image.original_url} target="_blank" rel="noreferrer" aria-label="原本を開く">
+            <Icon name="original" size={20} />
+          </a>
+        </span>
       </div>
       <div className="viewer-stage">
         {image.preview_url ? (

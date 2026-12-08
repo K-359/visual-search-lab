@@ -17,6 +17,7 @@ export type Image = {
 };
 
 export type SearchResult = { results: Image[]; indexed: boolean; took_ms: number; embed_ms: number };
+export type SimilarResult = { results: Image[]; took_ms: number };
 export type Cursor = string; // 一覧の続きを取るための値（中身は API が決める）
 export type Status = { counts: Record<Image["status"], number>; total: number };
 export type UploadResult = { name: string; result: "new" | "duplicate" | "error"; error?: string };
@@ -37,6 +38,9 @@ async function json<T>(res: Response): Promise<T> {
 export const api = {
   search: (q: string, limit = 60) =>
     fetch(`/api/search?${new URLSearchParams({ q, limit: String(limit) })}`).then((r) => json<SearchResult>(r)),
+  // 保存してあるベクトルで、この写真に見た目の近い写真を探す（この写真自身は含まない）
+  similar: (id: string, limit = 60) =>
+    fetch(`/api/images/${id}/similar?limit=${limit}`).then((r) => json<SimilarResult>(r)),
   // order=taken は撮影日時、added はアップロードした日時の新しい順。続きは next を cursor に渡す
   list: (params: { status?: string; order?: "taken" | "added"; cursor?: Cursor | null; limit?: number } = {}) => {
     const p = new URLSearchParams();

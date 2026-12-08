@@ -253,6 +253,19 @@ button { cursor: pointer; }
 .searchbar:focus-within { color: var(--accent); }
 
 .note { margin: 0 4px 10px; color: var(--ink-2); font-size: var(--fs-sm); }
+/* 「似た写真」の元の写真。検索バーの下に出す */
+.similar-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 4px 12px;
+  padding: 8px;
+  border-radius: 18px;
+  font-weight: 600;
+}
+.similar-head img { width: 44px; height: 44px; border-radius: 10px; object-fit: cover; }
+.similar-head span { flex: 1; }
+.similar-clear { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 999px; background: var(--press); color: var(--ink); }
 .error { margin: 0 4px 10px; color: var(--danger); font-weight: 600; }
 .empty { margin: 48px 12px; color: var(--ink-2); text-align: center; }
 
@@ -379,8 +392,10 @@ button { cursor: pointer; }
   padding: 0 12px;
 }
 .viewer-top { top: calc(var(--safe-t) + 8px); }
+.viewer-actions { display: flex; gap: 8px; }
 .viewer-bottom { bottom: calc(var(--safe-b) + 12px); justify-content: center; }
-.viewer-count { padding: 8px 14px; border-radius: 999px; font-size: var(--fs-sm); line-height: 1.5; font-variant-numeric: tabular-nums; }
+/* 右のボタンが2つになっても、真ん中に置く */
+.viewer-count { position: absolute; left: 50%; translate: -50% 0; padding: 8px 14px; border-radius: 999px; font-size: var(--fs-sm); line-height: 1.5; font-variant-numeric: tabular-nums; }
 .viewer-stage {
   flex: 1;
   display: grid;
