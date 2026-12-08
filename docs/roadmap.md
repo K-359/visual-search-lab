@@ -83,7 +83,7 @@
 - [x] 起動から検索可能になるまでの時間を測定（2026-12-08: 55秒。画面は25秒で開く。[deploy/aws/README.md](../deploy/aws/README.md)）
 - [x] IaC（Terraform / OpenTofu）（Phase 1 の間に済んだ。VPC・CPU機・GPU機の起動テンプレート・S3・ECR・IAM・起動の Lambda・CloudTrail を `deploy/terraform/main` で管理している。予算のアラートだけはアカウントの設定として手で作った。[ADR 0010](decisions/0010-iac-terraform.md)）
 - [x] CI/CD（GitHub Actions、マルチアーキテクチャのイメージビルド）（2026-12-08: CI はテストと web のビルドだけにした（`.github/workflows/ci.yml`）。イメージのビルドとデプロイは月に数回なので、手元の `release.sh` と `deploy.sh` のまま）
-- [ ] ログ・メトリクス・監視
+- [x] ログ・メトリクス・監視（2026-12-08: Prometheus などは入れない。たまっていた古いイメージをデプロイのたびに消すようにした。理由と今の備えは [deploy/aws/README.md](../deploy/aws/README.md)）
 - [x] バックアップとリストア訓練（PostgreSQL、Qdrant、S3）（2026-12-08: PostgreSQL のダンプを S3 から別の DB に戻し、本番と一致した。Qdrant は作り直す方針（[ADR 0018](decisions/0018-backup-postgres-only.md)）。原本は S3 のバージョニングで守る）
 - [x] デプロイ・ロールバック手順（2026-12-08: 戻すときは `deploy.sh` に前のリビジョンを指定する。注意点を [deploy/aws/README.md](../deploy/aws/README.md) に書いた。リハーサルはしない）
 
