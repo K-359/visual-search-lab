@@ -13,6 +13,7 @@ import {
 } from "./api";
 import { Icon, type IconName } from "./icons";
 import { FilterSelect, Grid, PageTitle, type OnOpen } from "./parts";
+import { useGlassPill } from "./glassPill";
 import { PeoplePage } from "./People";
 import { formatEta, useProcessing, type Processing } from "./processing";
 import { Viewer } from "./Viewer";
@@ -74,12 +75,22 @@ export default function App() {
   );
 }
 
-// 画面の下に浮かぶすりガラスのタブバー。選んだタブの後ろに札を敷き、タブを替えると滑って移る
+// 画面の下に浮かぶすりガラスのタブバー。選んだタブの後ろに札を敷き、タブを替えると滑って移る。
+// 横になぞると札が指について動き、離したタブに替わる（nebou-ogori のタブバーと同じ。glassPill.ts）
 function TabBar({ tab, onPick }: { tab: Tab; onPick: (t: Tab) => void }) {
-  const index = TABS.findIndex((t) => t.id === tab);
+  const pill = useGlassPill<HTMLElement>({
+    items: ".tab",
+    selected: ".tab.active",
+    dep: tab,
+    onPick: (i) => {
+      const to = TABS[i]?.id;
+      if (!to || to === tab) pill.place(true); // 今のタブで離したら、札を元に戻すだけ
+      else onPick(to);
+    },
+  });
   return (
-    <nav className="tabbar glass" aria-label="メインメニュー" style={{ "--i": index, "--n": TABS.length } as React.CSSProperties}>
-      <span className="tab-pill" aria-hidden="true" />
+    <nav ref={pill.box} className="tabbar glass" aria-label="メインメニュー" {...pill.handlers}>
+      <span ref={pill.pill} className="tab-pill" aria-hidden="true" />
       {TABS.map((t) => (
         <button
           key={t.id}
