@@ -76,6 +76,20 @@ def search(qc: QdrantClient, vector: list[float], limit: int) -> list[tuple[uuid
     return [(uuid.UUID(str(p.id)), p.score) for p in res.points]
 
 
+def similar(qc: QdrantClient, image_id: uuid.UUID, limit: int) -> list[tuple[uuid.UUID, float]] | None:
+    """保存してあるこの画像のベクトルに近い画像を返す（この画像自身は除く）。インデックスがなければ None。"""
+    if alias_target(qc) is None or not qc.retrieve(ALIAS, ids=[str(image_id)], with_payload=False):
+        return None
+    res = qc.query_points(
+        ALIAS,
+        query=str(image_id),  # 点の ID を渡すと、保存してあるベクトルで探す
+        query_filter=models.Filter(must_not=[models.HasIdCondition(has_id=[str(image_id)])]),
+        limit=limit,
+        with_payload=False,
+    )
+    return [(uuid.UUID(str(p.id)), p.score) for p in res.points]
+
+
 def delete_everywhere(qc: QdrantClient, image_id: uuid.UUID) -> None:
     """すべてのコレクションから消す（作り直し中の新しいコレクションにも残さない）。"""
     for c in qc.get_collections().collections:
