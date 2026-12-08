@@ -19,9 +19,31 @@ deploy.sh ── SSM Run Command ───────────────�
 | `gpu-index.sh <rev> [--spot]` | Mac | GPU機を起動テンプレート（`gpu.tf`）から起動し、SSM で `host/gpu-setup.sh` を実行する。g6 → g5 → g4dn の順に、空きのある AZ を探す |
 | `host/gpu-setup.sh` | GPU機 | Tailscale への参加（エフェメラル）、シークレットとモデルの配置、イメージの取得、CUDA の確認をして、indexer を systemd の `vsl-index` として動かす |
 | `host/gpu-job.sh` | GPU機 | indexer を動かし、未処理の画像がなくなったら GPU機を終了（terminate）する。失敗したときは30分待ってから終了する |
-| `host/backup.sh` | CPU機 | PostgreSQL をダンプして、写真用バケットの `backups/postgres/` に置く（[ADR 0018](../../docs/decisions/0018-backup-postgres-only.md)）。`vsl-backup.timer` が起動の15分後と6時間ごとに実行する |
+| `host/backup.sh` | CPU機 | PostgreSQL をダンプして、写真用バケットの `backups/postgres/` に置く（[ADR 0018](../../docs/decisions/0018-backup-postgres-only.md)）。`vsl-backup.timer` が起動の15分後と6時間ごとに、`vsl-idle-stop` が止める直前に実行する |
 | `host/imds-guard.sh` | CPU機 | api・thumbnailer 以外のコンテナから IMDS への通信を遮断する iptables のルール（[ADR 0015](../../docs/decisions/0015-container-imds-access.md)）。`vsl-imds-guard.service` で Docker より先に入れる |
 | `../compose/compose.aws.yaml` | CPU機 | `compose.yaml` への上書き。ECR のイメージをダイジェストで指定し、保存先を S3 にし、api・thumbnailer の IP を固定する |
+
+## 定期的な手入れ
+
+AWS を変える作業（デプロイ、CPU機での操作など）は、Claude に頼むときも1つずつ許可して進める。
+
+| 頻度 | やること | 方法 |
+|---|---|---|
+| 毎週 | iPhone から写真を足す | Web 画面の「追加」。写真を選ぶ画面の「オプション」で、フォーマットを「現在のフォーマット」、位置情報をオンにする（[写真を足す](#写真を足す毎週)） |
+| ときどき | 失敗した写真がないか見る | 「状況」タブ。失敗があれば「再試行」 |
+| 月に1回 | セキュリティ更新（イメージ） | ベースイメージと Python・npm のパッケージの修正を取り込み、`release.sh` でビルドし直して（`IMAGES_FROM` は付けない）、ECR のスキャン結果を見てから `deploy.sh` |
+| 月に1回 | セキュリティ更新（CPU機の OS・Tailscale・Docker） | SSM で `sudo dnf check-release-update` を見て、`sudo dnf upgrade --releasever=latest -y` の後に再起動する。Amazon Linux 2023 は、AMI の版に固定されていて自動では更新しない [要確認] |
+| 数か月に1回 | 外付け SSD のオフラインのコピーを新しくする | iPhone から足した写真は、S3 と iPhone にしかない。[photo-export.md](../../docs/setup/photo-export.md) の手順で、新しい分を SSD に書き出す |
+| 2027年7月まで | クレジットの終了（2027-08-01）に備える | 終了後は、止めている間も月 $8 ほど（EBS・S3・ECR）かかる。続けるか、費用を下げるかを決める |
+| 任意 | 起動用のトークンを作り直す | 以前スクリーンショットに一部が写った。SSM パラメータを替え、iPhone のショートカットを直す |
+
+自動で行われていること（手入れは要らない）:
+
+- 使われていなければ30分で止まる（[ADR 0019](../../docs/decisions/0019-start-lambda-and-idle-stop.md)）
+- PostgreSQL のバックアップ（起動の15分後、6時間ごと、止まる直前。30日で消える）
+- デプロイのときに、使っていない古いイメージを消す
+- 費用が月 $20 を超えそうなら、予算のアラートがメールで届く
+- push のたびに、GitHub Actions でテストと web のビルド
 
 ## 初回だけ行うこと
 
