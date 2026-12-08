@@ -33,4 +33,5 @@ kubectl -n vsl port-forward svc/web 8080:80            # http://localhost:8080 �
 - **Service と DNS**: Service を作ると、クラスタの中で `api`（同じ Namespace）や `api.vsl.svc.cluster.local` という名前で引ける。振り分け先の Pod がなくても名前は引ける。web の nginx は起動時に `api` を引くので、Service がないと `host not found in upstream "api"` で落ちる（CrashLoopBackOff）
 - **ローリングアップデート**: 新しい Pod が Ready にならない間は、古い Pod を消さない。壊れた版を入れても、画面は止まらない
 - **自動復旧**: Pod を消すと、ReplicaSet が数を戻すために、すぐ新しい Pod を作る
+- **port-forward は Pod 1つにつなぐ**: `port-forward svc/web` でも、始めたときに Service から Pod を1つ選んでつなぎ続ける。その Pod を消したら `lost connection to pod` で切れた。Service のように Pod をまたいで振り分けるわけではない
 - **調べ方**: `kubectl get pods` で状態、`kubectl get events` や `kubectl describe pod` で理由、`kubectl logs` でコンテナの出力を見る
