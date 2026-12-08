@@ -253,6 +253,18 @@ button { cursor: pointer; }
 .searchbar:focus-within { color: var(--accent); }
 
 .note { margin: 0 4px 10px; color: var(--ink-2); font-size: var(--fs-sm); }
+/* 検索バーの右端の、画像で探すボタン */
+.searchbar-image {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin-right: -8px;
+  border-radius: 999px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.searchbar-image:active { background: var(--press); }
 /* 検索の絞り込み。検索バーの下に並べる */
 .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 4px 12px; }
 .filter {

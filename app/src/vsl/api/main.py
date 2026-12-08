@@ -326,15 +326,47 @@ def search(
     except httpx.HTTPError:
         raise HTTPException(503, "クエリのEmbeddingを作れませんでした（query-embedder を確認してください）") from None
     body = res.json()
-    embed_ms = (time.perf_counter() - t) * 1000
+    return _search_vector(body["vectors"][0], body["info"], limit, vectors.Filters(year, no_screenshots), t)
 
+
+MAX_QUERY_IMAGE_BYTES = 50 * 1024 * 1024
+
+
+@app.post("/api/search/image")
+def search_by_image(
+    file: Annotated[UploadFile, File()],
+    limit: Annotated[int, Query(ge=1, le=100)] = 60,
+    year: Annotated[int | None, Query(ge=1900, le=2100)] = None,
+    no_screenshots: bool = False,
+) -> dict:
+    """画像に見た目の近い写真を探す。画像は保存せず、ログにも出さない（ファイル名も残さない）。"""
+    t = time.perf_counter()
+    data = file.file.read(MAX_QUERY_IMAGE_BYTES + 1)
+    if len(data) > MAX_QUERY_IMAGE_BYTES:
+        raise HTTPException(413, "画像が大きすぎます（50MB まで）")
+    try:
+        # CPU では1枚に10秒ほどかかる。テキストの検索より長く待つ
+        res = state["http"].post("/embed-image", content=data, timeout=180)
+    except httpx.HTTPError:
+        raise HTTPException(503, "画像のEmbeddingを作れませんでした（query-embedder を確認してください）") from None
+    if res.status_code in (400, 413):
+        raise HTTPException(res.status_code, res.json().get("detail", "画像として読めませんでした"))
+    if res.status_code != 200:
+        raise HTTPException(503, "画像のEmbeddingを作れませんでした（query-embedder を確認してください）")
+    body = res.json()
+    return _search_vector(body["vector"], body["info"], limit, vectors.Filters(year, no_screenshots), t)
+
+
+def _search_vector(vector: list[float], info: dict, limit: int, filters: vectors.Filters, t: float) -> dict:
+    """クエリのベクトルで探す。t は受け付けた時刻（perf_counter）。"""
+    embed_ms = (time.perf_counter() - t) * 1000
     qc = state["qdrant"]
     target = vectors.alias_target(qc)
-    expected = embedding.collection_name(embedding.ModelInfo(**body["info"]))
+    expected = embedding.collection_name(embedding.ModelInfo(**info))
     if target is not None and target != expected:
         # モデルや前処理が違うベクトル同士を比べても意味がない
         raise HTTPException(503, f"検索用のモデル（{expected}）とインデックス（{target}）が一致しません")
-    hits = vectors.search(qc, body["vectors"][0], limit, vectors.Filters(year, no_screenshots))
+    hits = vectors.search(qc, vector, limit, filters)
     return {
         "results": _hits_out(hits),
         "indexed": target is not None,

@@ -12,6 +12,9 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: "status", label: "状況", icon: "status" },
 ];
 
+// 検索のタブで送った言葉か、選んだ画像
+type Asked = { kind: "text"; q: string; n: number } | { kind: "image"; file: File; url: string; n: number };
+
 // 写真を開いたときの、前後に移れる一覧と、今の位置
 type Viewing = { images: Image[]; index: number };
 type OnOpen = (images: Image[], index: number) => void;
@@ -144,8 +147,8 @@ function SearchPage({
   onSimilarClear: () => void;
 }) {
   const [q, setQ] = useState("");
-  // 送った言葉。n は同じ言葉でもう一度送ったときに検索し直すため
-  const [asked, setAsked] = useState<{ q: string; n: number } | null>(null);
+  // 送った言葉か選んだ画像。n は同じものでもう一度送ったときに検索し直すため
+  const [asked, setAsked] = useState<Asked | null>(null);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [years, setYears] = useState<YearCount[]>([]);
   const [results, setResults] = useState<Image[] | null>(null);
@@ -168,18 +171,29 @@ function SearchPage({
     let alive = true;
     setBusy(true);
     setError("");
-    const request = similarTo ? api.similar(similarTo.id, filters) : api.search(asked!.q, filters);
+    const request = similarTo
+      ? api.similar(similarTo.id, filters)
+      : asked!.kind === "image"
+        ? api.searchImage(asked!.file, filters)
+        : api.search(asked!.q, filters);
+    if (!similarTo && asked!.kind === "image") setInfo("画像を調べています。10秒ほどかかります");
     request
       .then((res) => {
         if (!alive) return;
         setResults(res.results);
         if ("indexed" in res && !res.indexed) setInfo("まだ検索できる写真がありません");
         else if (similarTo) setInfo(`${res.results.length} 件`); // ベクトルを作らないので、ほぼ一瞬で返る
+        else if (asked!.kind === "image") setInfo(`${res.results.length} 件・${(res.took_ms / 1000).toFixed(0)} 秒`);
         else setInfo(`${res.results.length} 件・${(res.took_ms / 1000).toFixed(1)} 秒`);
       })
       .catch((err) => {
         if (!alive) return;
-        const what = similarTo ? "似た写真を探せませんでした" : "検索できませんでした";
+        const what = similarTo
+          ? "似た写真を探せませんでした"
+          : asked!.kind === "image"
+            ? "画像で探せませんでした"
+            : "検索できませんでした";
+        setInfo("");
         setError(`${what}（${(err as Error).message}）。少し待ってからもう一度試してください`);
       })
       .finally(() => alive && setBusy(false));
@@ -193,6 +207,14 @@ function SearchPage({
     if (similarTo) setQ("");
   }, [similarTo]);
 
+  // 選んだ画像のプレビューの URL は、使い終わったら手放す
+  const imageUrl = asked?.kind === "image" ? asked.url : null;
+  useEffect(() => {
+    return () => {
+      if (imageUrl) URL.revokeObjectURL(imageUrl);
+    };
+  }, [imageUrl]);
+
   const clearSimilar = () => {
     onSimilarClear();
     setAsked(null);
@@ -201,12 +223,21 @@ function SearchPage({
     setError("");
   };
 
+  const pickImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // 同じ画像をもう一度選んでも change が来るように
+    if (!file) return;
+    if (similarTo) onSimilarClear();
+    setQ("");
+    setAsked((prev) => ({ kind: "image", file, url: URL.createObjectURL(file), n: (prev?.n ?? 0) + 1 }));
+  };
+
   const run = (e: React.FormEvent) => {
     e.preventDefault();
     if (!q.trim()) return;
     input.current?.blur(); // キーボードを閉じて結果を見せる
     if (similarTo) onSimilarClear();
-    setAsked((prev) => ({ q: q.trim(), n: (prev?.n ?? 0) + 1 }));
+    setAsked((prev) => ({ kind: "text", q: q.trim(), n: (prev?.n ?? 0) + 1 }));
   };
 
   return (
@@ -224,6 +255,10 @@ function SearchPage({
           aria-label="写真を言葉で探す"
         />
         {busy && <span className="spinner" aria-label="検索中" />}
+        <label className="searchbar-image" aria-label="画像で探す">
+          <input type="file" accept="image/*" onChange={pickImage} hidden />
+          <Icon name="image" size={22} />
+        </label>
       </form>
       <div className="filters" role="group" aria-label="絞り込み">
         <label className={`filter glass${filters.year != null ? " on" : ""}`}>
@@ -250,10 +285,14 @@ function SearchPage({
           スクショを除く
         </button>
       </div>
-      {similarTo && (
+      {(similarTo || asked?.kind === "image") && (
         <div className="similar-head glass">
-          {similarTo.thumbnail_url && <img src={similarTo.thumbnail_url} alt="" />}
-          <span>この写真に似た写真</span>
+          {similarTo ? (
+            similarTo.thumbnail_url && <img src={similarTo.thumbnail_url} alt="" />
+          ) : (
+            <img src={imageUrl!} alt="" />
+          )}
+          <span>{similarTo ? "この写真に似た写真" : "この画像に似た写真"}</span>
           <button className="similar-clear" onClick={clearSimilar} aria-label="似た写真の表示をやめる">
             <Icon name="close" size={18} />
           </button>
@@ -269,7 +308,7 @@ function SearchPage({
         )
       ) : (
         <p className="empty">
-          撮った写真を、言葉で探せます。場所・物・出来事・色など、思い出せることを入れてください。写真を開いて右上のボタンを押すと、その写真に似た写真も探せます。
+          撮った写真を、言葉で探せます。場所・物・出来事・色など、思い出せることを入れてください。右の画像のボタンから画像を選ぶか、写真を開いて右上のボタンを押すと、似た写真も探せます。
         </p>
       )}
     </section>
