@@ -150,6 +150,14 @@ button { cursor: pointer; }
   overscroll-behavior: contain;
   padding: calc(var(--safe-t) + 12px) max(16px, calc((100% - 64rem) / 2 + 16px)) calc(var(--tabbar-top) + 96px);
 }
+/*
+ * 中身の枠をいつも少しはスクロールできるようにする（nebou-ogori 2026-12-09）。iPhone は指を置いた瞬間に、そのとき
+ * スクロールできる枠に動きを渡す。タブを替えた直後（読み込み中）や中身が短い画面では枠がスクロールできず、動きが画面全体に
+ * 渡って弾み、すぐ先頭に戻されたように見える。枠より 2px 高い見えない棒を枠の中に置く
+ * （中身の高さで伸ばすと、iPhone は枠の下の余白をスクロールの長さに数えないので届かない）
+ */
+.page { position: relative; }
+.page::before { content: ""; position: absolute; top: 0; left: 0; width: 1px; height: calc(100% + 2px); pointer-events: none; }
 /* 画面全体を 1px だけスクロールできるようにする（画面のいちばん上を押して先頭に戻るため。scroller.ts） */
 body::after { content: ""; display: block; height: 1px; }
 /* ページのタイトル。nebou-ogori の .title と同じ大きさ（1.25 比の --fs-lg） */

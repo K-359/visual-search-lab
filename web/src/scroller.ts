@@ -18,6 +18,9 @@ export function scrollPageTop(smooth = false): void {
   pageScroller()?.scrollTo({ top: 0, behavior: smooth && !reduce ? "smooth" : "auto" });
 }
 
+/** 指を離してから、画面全体の弾みが戻りきるまでの時間 */
+const TOUCH_GRACE_MS = 700;
+
 /** 画面全体は 1px 下げておく（画面のいちばん上を押すと iPhone が 0 に戻すのを合図にするため） */
 function parkWindow(): void {
   if (window.scrollY !== 1 || window.scrollX !== 0) window.scrollTo(0, 1);
@@ -30,6 +33,18 @@ function parkWindow(): void {
  */
 export function useStatusBarTap(): void {
   useEffect(() => {
+    /*
+     * 指が触れている間と、離してから少しの間に画面全体が 0 に戻ったのは、時計の所を押したのではない（nebou-ogori 2026-12-09）。
+     * 中身の枠の外（タブバー）で指が少し下にずれると、その動きは画面全体に渡って 1px から 0 へ動き、替えた先のタブが
+     * 直後に先頭へ戻された。時計の所を押したときは、ページには指の動きが届かない
+     */
+    let touches = 0;
+    let lastTouch = -Infinity;
+    const onTouch = (e: TouchEvent) => {
+      touches = e.touches.length;
+      lastTouch = performance.now();
+    };
+    const byFinger = () => touches > 0 || performance.now() - lastTouch < TOUCH_GRACE_MS;
     let timer = 0;
     // 置き直すのは、iPhone が 0 へ戻す動きが終わってから（途中で戻すと取り合う）
     const parkLater = (ms: number) => {
@@ -38,17 +53,20 @@ export function useStatusBarTap(): void {
     };
     const onScroll = () => {
       if (window.scrollY <= 0) {
-        if ((pageScroller()?.scrollTop ?? 0) > 0) scrollPageTop(true);
+        if ((pageScroller()?.scrollTop ?? 0) > 0 && !byFinger()) scrollPageTop(true);
         parkLater(400);
       } else if (window.scrollY !== 1) {
         parkLater(100);
       }
     };
     parkWindow();
+    const opts = { capture: true, passive: true } as const;
     window.addEventListener("scroll", onScroll, { passive: true });
+    for (const type of ["touchstart", "touchend", "touchcancel"] as const) document.addEventListener(type, onTouch, opts);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("scroll", onScroll);
+      for (const type of ["touchstart", "touchend", "touchcancel"] as const) document.removeEventListener(type, onTouch, opts);
     };
   }, []);
 }

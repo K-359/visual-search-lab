@@ -50,7 +50,11 @@ export default function App() {
   };
   return (
     <>
-      <main className="page">
+      {/*
+       * 中身の枠はタブごとに作り直す（nebou-ogori 2026-12-09）。同じ要素のままだと、iPhone は慣性のスクロールを次のタブに
+       * 持ち越し、読み込み中で枠がスクロールできない間に先頭へ戻した位置も効かず、前のタブの位置で出てスクロールできなくなる
+       */}
+      <main key={tab} className="page">
         {tab === "search" && <SearchPage onOpen={open} similarTo={similarTo} onSimilarClear={() => setSimilarTo(null)} />}
         {tab === "photos" && <PhotosPage onOpen={open} />}
         {tab === "people" && <PeoplePage onOpen={open} />}
