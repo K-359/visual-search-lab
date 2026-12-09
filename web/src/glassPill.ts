@@ -10,7 +10,8 @@ const TAP_CLICK_MS = 700;
  * 札は 1 つで、選んでいる項目の位置と幅に合わせる。選び直したら、前の位置から少し伸び縮みしながら滑らせる。
  * 横になぞると札が指について動き、離したところの項目を onPick に渡す（iOS 26 のタブバーのように）。縦の動きは受け取らない
  * （CSS で `touch-action: pan-y`）。なぞったあとのクリックでは項目を押したことにしない。
- * 指で押して離したときは、クリックを待たずに項目を押す（iPhone は慣性でスクロールしている間に押すとクリックを送らないため）。
+ * 指で押して離したときは、クリックを待たずに項目を押す（nebou-ogori と同じ。慣性でスクロールしている間に押しても替わるのは、
+ * 中身だけをスクロールする作りのおかげ。scroller.ts）。
  * 位置は `translate` で入れる（`transform` だと、押したときの CSS の `scale` が位置にもかかる）
  */
 export function useGlassPill<T extends HTMLElement = HTMLElement>({
@@ -33,8 +34,11 @@ export function useGlassPill<T extends HTMLElement = HTMLElement>({
   const lastX = useRef<number | null>(null);
   const drag = useRef<{ id: number; x0: number; y0: number; on: boolean } | null>(null);
   const dragged = useRef(false);
-  /** 指で押して離したときに、こちらで項目を押した時刻（そのあとに来る本物のクリックを捨てる） */
-  const tapped = useRef(0);
+  /**
+   * 指で押して離したときに、こちらで押した項目と時刻（そのあとに来る、同じ項目への本物のクリックを捨てる）。
+   * 項目で見分ける（時刻だけで捨てると、続けて別のタブを速く押したときのクリックまで捨て、タブが替わらない。nebou-ogori 2026-12-09）
+   */
+  const tapped = useRef<{ el: HTMLElement; at: number } | null>(null);
 
   const list = () => [...(box.current?.querySelectorAll<HTMLElement>(items) ?? [])];
 
@@ -163,7 +167,7 @@ export function useGlassPill<T extends HTMLElement = HTMLElement>({
           // 指で押して離したら、クリックを待たずにここで項目を押す。あとから来る本物のクリックは onClickCapture で捨てる
           const el = (e.target as Element | null)?.closest<HTMLElement>(items);
           if (el && box.current?.contains(el)) {
-            tapped.current = performance.now();
+            tapped.current = { el, at: performance.now() };
             el.click();
           }
         }
@@ -179,8 +183,10 @@ export function useGlassPill<T extends HTMLElement = HTMLElement>({
     // なぞったあとのクリックで、指を置いた項目を押したことにしない（こちらで click() したもの（isTrusted でない）は通す）
     onClickCapture(e: MouseEvent) {
       if (!e.nativeEvent.isTrusted) return;
-      if (performance.now() - tapped.current < TAP_CLICK_MS) {
-        tapped.current = 0;
+      const t = tapped.current;
+      const el = (e.target as Element | null)?.closest<HTMLElement>(items);
+      if (t && el === t.el && performance.now() - t.at < TAP_CLICK_MS) {
+        tapped.current = null;
         e.preventDefault();
         e.stopPropagation();
         return;

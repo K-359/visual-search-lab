@@ -139,11 +139,19 @@ button { cursor: pointer; }
 
 /* ---------- 骨組み ---------- */
 
+/*
+ * 画面全体ではなく、中身（main.page）だけをスクロールする（scroller.ts）。画面全体が慣性でスクロールしている間に
+ * タブバーを押すと、iPhone はそのタップをスクロールを止めるだけに使い、タブが替わらなかったため（nebou-ogori と同じ。2026-12-09）。
+ * 枠は画面の幅いっぱいにして（どこを触ってもスクロールできるように）、中身は左右の余白で 64rem に収める
+ */
 .page {
-  max-width: 64rem;
-  margin: 0 auto;
-  padding: calc(var(--safe-t) + 12px) 16px calc(var(--tabbar-top) + 96px);
+  height: 100dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: calc(var(--safe-t) + 12px) max(16px, calc((100% - 64rem) / 2 + 16px)) calc(var(--tabbar-top) + 96px);
 }
+/* 画面全体を 1px だけスクロールできるようにする（画面のいちばん上を押して先頭に戻るため。scroller.ts） */
+body::after { content: ""; display: block; height: 1px; }
 /* ページのタイトル。nebou-ogori の .title と同じ大きさ（1.25 比の --fs-lg） */
 .page-head { padding: 8px 4px 16px; }
 .page-head h1 { margin: 0; font-size: var(--fs-lg); line-height: 1.3; font-weight: 800; letter-spacing: 0.01em; }

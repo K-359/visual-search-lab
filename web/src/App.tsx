@@ -14,6 +14,7 @@ import {
 import { Icon, type IconName } from "./icons";
 import { FilterSelect, Grid, PageTitle, type OnOpen } from "./parts";
 import { useGlassPill } from "./glassPill";
+import { pageScroller, scrollPageTop, useStatusBarTap } from "./scroller";
 import { PeoplePage } from "./People";
 import { formatEta, useProcessing, type Processing } from "./processing";
 import { Viewer } from "./Viewer";
@@ -42,8 +43,9 @@ export default function App() {
   const [similarTo, setSimilarTo] = useState<Image | null>(null); // 「似た写真」の元の写真
   const open: OnOpen = useCallback((images, index) => setViewing({ images, index }), []);
   const processing = useProcessing();
+  useStatusBarTap();
   const pick = (t: Tab) => {
-    if (t === tab) window.scrollTo({ top: 0, behavior: "smooth" });
+    if (t === tab) scrollPageTop(true);
     setTab(t);
   };
   return (
@@ -67,7 +69,7 @@ export default function App() {
             setViewing(null);
             setSimilarTo(image);
             setTab("search");
-            window.scrollTo({ top: 0 });
+            scrollPageTop();
           }}
         />
       )}
@@ -394,7 +396,8 @@ function PhotosPage({ onOpen }: { onOpen: OnOpen }) {
   useEffect(() => {
     const el = sentinel.current;
     if (!el || !next || loading) return;
-    const io = new IntersectionObserver((entries) => entries[0].isIntersecting && load(next), { rootMargin: "800px" });
+    // 中身だけがスクロールするので、その枠を基準にする（画面を基準にすると、枠の外の 800px 先が見えず、早めに読めない）
+    const io = new IntersectionObserver((entries) => entries[0].isIntersecting && load(next), { root: pageScroller(), rootMargin: "800px" });
     io.observe(el);
     return () => io.disconnect();
   }, [next, loading, load]);

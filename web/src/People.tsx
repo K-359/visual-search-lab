@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type FaceCluster, type Image, type Person } from "./api";
 import { Icon } from "./icons";
 import { Grid, PageTitle, type OnOpen } from "./parts";
+import { pageScroller, scrollPageTop } from "./scroller";
 
 // ピープル（ADR 0025）。一覧 → 名前のない顔のまとまりに名前を付ける／名前を付けた人の写真を見る
 type View = { kind: "list" } | { kind: "cluster"; cluster: FaceCluster } | { kind: "person"; id: number };
@@ -29,7 +30,7 @@ export function PeoplePage({ onOpen }: { onOpen: OnOpen }) {
 
   const go = (v: View) => {
     setView(v);
-    window.scrollTo({ top: 0 });
+    scrollPageTop();
   };
 
   if (view.kind === "cluster") {
@@ -217,7 +218,8 @@ function PersonPage({ id, onOpen, onBack }: { id: number; onOpen: OnOpen; onBack
   useEffect(() => {
     const el = sentinel.current;
     if (reviewing || !el || next == null || loading) return;
-    const io = new IntersectionObserver((entries) => entries[0].isIntersecting && load(next), { rootMargin: "800px" });
+    // 中身だけがスクロールするので、その枠を基準にする（画面を基準にすると、枠の外の 800px 先が見えず、早めに読めない）
+    const io = new IntersectionObserver((entries) => entries[0].isIntersecting && load(next), { root: pageScroller(), rootMargin: "800px" });
     io.observe(el);
     return () => io.disconnect();
   }, [next, loading, load, reviewing]);
