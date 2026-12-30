@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>代表写真の見比べ</title>
+<style>
+  :root { --ink:#16201d; --ink-2:#5d6b66; --paper:#f1f4f3; --surface:#fff; --line:rgb(22 32 29 / .12); --accent:#0f6e56; --cell:#e3e8e6; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--paper); color:var(--ink); font:1rem/1.6 -apple-system, "Hiragino Sans", system-ui, sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:32px 20px 120px; }
+  h1 { font-size:1.5rem; line-height:1.3; margin:0 0 8px; }
+  p { margin:0 0 20px; color:var(--ink-2); max-width:38em; }
+  button { font:inherit; color:inherit; background:none; border:0; padding:0; cursor:pointer; }
+  button:focus-visible { outline:3px solid var(--accent); outline-offset:3px; }
+  img { display:block; width:100%; aspect-ratio:1; border-radius:50%; object-fit:cover; background:var(--cell); }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(92px, 1fr)); gap:20px 14px; }
+  .grid button { text-align:center; font-size:.8rem; }
+  .grid span { display:block; margin-top:12px; }
+  .on img { box-shadow:0 0 0 3px var(--paper), 0 0 0 7px var(--accent); }
+  .on span { color:var(--accent); font-weight:700; }
+  .person { background:var(--surface); border-radius:20px; padding:20px; margin-bottom:16px; }
+  .person h2 { font-size:1rem; margin:0 0 14px; }
+  .main { display:grid; grid-template-columns:1fr 1fr; gap:24px; max-width:420px; }
+  .others { display:grid; grid-template-columns:repeat(4, 1fr); gap:14px; max-width:420px; margin-top:20px; }
+  .main button, .others button { text-align:center; font-size:.8rem; }
+  .main span, .others span { display:block; margin-top:8px; }
+  .none { margin-top:18px; padding:8px 16px; border-radius:999px; border:1px solid var(--line); font-size:.8rem; }
+  .none.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  .bar { position:fixed; inset:auto 0 0; background:var(--surface); border-top:1px solid var(--line); padding:14px 20px; display:flex; justify-content:center; align-items:center; gap:20px; }
+  .go { background:var(--accent); color:#fff; border-radius:999px; padding:10px 24px; font-weight:700; }
+</style>
+<main id="app"></main>
+<div class="bar" id="bar"></div>
+<script>
+const $ = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const post = async (url, body) => {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) { alert("保存できませんでした。もう一度押してください。"); throw new Error(r.status); }
+};
+const face = (id) => $("img", { src: `/faces/${id}`, alt: "", loading: "lazy" });
+const app = document.getElementById("app"), bar = document.getElementById("bar");
+
+function chooseChildren(data) {
+  const picked = new Set(data.children ?? []);
+  app.replaceChildren(
+    $("h1", { textContent: "子どもを選んでください" }),
+    $("p", { textContent: "選んだ人は見栄えを採点せず、笑顔とはっきり写っていることで選びます。子どものころの写真が多い人も選んでください。いなければ、そのまま進めます。" }),
+    $("div", { className: "grid" }, ...data.people.map((p) => {
+      const b = $("button", { type: "button", className: picked.has(p.id) ? "on" : "" }, face(p.cover), $("span", { textContent: p.name }));
+      b.setAttribute("aria-pressed", picked.has(p.id));
+      b.onclick = () => { picked.has(p.id) ? picked.delete(p.id) : picked.add(p.id); b.className = picked.has(p.id) ? "on" : ""; b.setAttribute("aria-pressed", picked.has(p.id)); };
+      return b;
+    })));
+  const go = $("button", { type: "button", className: "go", textContent: "見比べる" });
+  go.onclick = async () => { await post("/children", { ids: [...picked] }); scrollTo(0, 0); load(); };
+  bar.replaceChildren(go);
+}
+
+function compare(data) {
+  const count = () => {
+    const n = data.people.filter((p) => p.pick != null).length;
+    const back = $("button", { type: "button", textContent: "子どもを選び直す" });
+    back.onclick = () => { scrollTo(0, 0); chooseChildren(data); };
+    bar.replaceChildren($("strong", { textContent: n === data.people.length ? "全員分を選び終えました" : `${n} / ${data.people.length} 人` }), back);
+  };
+  app.replaceChildren(
+    $("h1", { textContent: "一番ビジュがいい写真を選んでください" }),
+    $("p", { textContent: "1人につき1枚、代表にしたい写真を押します。押すたびに保存されます。迷ったら飛ばしてかまいません。" }),
+    ...data.people.map((p) => {
+      const [first, ...rest] = p.ranked, all = [];
+      const choose = async (id) => { await post("/pick", { person: p.id, face: id }); p.pick = id; paint(); count(); };
+      const paint = () => all.forEach(([id, b]) => { b.classList.toggle("on", p.pick === id); b.setAttribute("aria-pressed", p.pick === id); });
+      const item = (id, label) => { const b = $("button", { type: "button" }, face(id), $("span", { textContent: label })); b.onclick = () => choose(id); all.push([id, b]); return b; };
+      const none = $("button", { type: "button", className: "none", textContent: "どれも違う" });
+      none.onclick = () => choose(0); all.push([0, none]);
+      const top = first === p.cover ? [item(p.cover, "いまの代表（新しい案も同じ）")] : [item(p.cover, "いまの代表"), ...(first ? [item(first, "新しい案")] : [])];
+      const el = $("section", { className: "person" }, $("h2", { textContent: p.name }), $("div", { className: "main" }, ...top),
+        $("div", { className: "others" }, ...rest.filter((id) => id !== p.cover).map((id, i) => item(id, `候補 ${i + 2}`))), none);
+      paint();
+      return el;
+    }));
+  count();
+}
+
+async function load() {
+  const data = await (await fetch("/people")).json();
+  data.children === null ? chooseChildren(data) : compare(data);
+}
+load();
+</script>
+</html>
