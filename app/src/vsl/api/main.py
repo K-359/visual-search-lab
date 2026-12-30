@@ -477,7 +477,6 @@ class FaceIds(BaseModel):
 
 class NewPerson(PersonName):
     cluster: int = Field(ge=1)
-    is_child: bool = False
 
 
 class Cover(BaseModel):
@@ -517,7 +516,7 @@ def cluster_faces(cluster: int) -> dict:
 def create_person(body: NewPerson) -> dict:
     """まとまりに名前を付ける。同じ名前の人がいれば、その人に足す。"""
     with _conn() as conn:
-        person, n = people.name_cluster(conn, body.cluster, body.name, body.is_child)
+        person, n = people.name_cluster(conn, body.cluster, body.name)
     if n == 0:
         raise HTTPException(404, "このまとまりはありません（まとめ直されたか、名前が付いています）")
     return {"id": person["id"], "name": person["name"], "added_faces": n}

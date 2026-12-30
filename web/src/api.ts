@@ -134,11 +134,11 @@ export const api = {
   clusterFaces: (cluster: number) =>
     fetch(`/api/people/clusters/${cluster}`).then((r) => json<{ cluster: number; faces: { id: number; url: string }[] }>(r)),
   // まとまりに名前を付ける。同じ名前の人がいれば、その人に足す
-  namePerson: (cluster: number, name: string, isChild: boolean) =>
+  namePerson: (cluster: number, name: string) =>
     fetch("/api/people", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ cluster, name, is_child: isChild }),
+      body: JSON.stringify({ cluster, name }),
     }).then((r) => json<{ id: number; name: string; added_faces: number }>(r)),
   // 同じ名前の人がいると 409。merge なら、その人にまとめる（返る id はまとめた先の人）
   renamePerson: (id: number, name: string, merge = false) =>

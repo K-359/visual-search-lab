@@ -140,7 +140,6 @@ function ClusterPage({
 }) {
   const [faces, setFaces] = useState<{ id: number; url: string }[] | null>(null);
   const [name, setName] = useState("");
-  const [isChild, setIsChild] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -158,7 +157,7 @@ function ClusterPage({
     setBusy(true);
     setError("");
     try {
-      const res = await api.namePerson(cluster.cluster, name.trim(), isChild && !exists);
+      const res = await api.namePerson(cluster.cluster, name.trim());
       onNamed(res.id);
     } catch (err) {
       setError(`名前を付けられませんでした（${(err as Error).message}）`);
@@ -198,7 +197,6 @@ function ClusterPage({
           {busy ? "付けています…" : exists ? "この人に足す" : "名前を付ける"}
         </button>
       </form>
-      {!exists && <ChildCheck checked={isChild} onChange={setIsChild} />}
       <p className="note">
         {exists
           ? `「${name.trim()}」の顔として足します。`

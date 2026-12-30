@@ -87,7 +87,9 @@ def _person(conn, store, cluster, name, colors, is_child=False):
         img = _image(conn, f"2024-05-{k + 1:02d} 10:00")
         store[img] = c if isinstance(c, Exception) else _webp(c)
         ids += _faces(conn, img, cluster, size=200 - k)  # 先の写真ほど顔が大きい
-    return people.name_cluster(conn, cluster, name, is_child)[0]["id"], ids
+    pid = people.name_cluster(conn, cluster, name)[0]["id"]
+    people.set_child(conn, pid, is_child)
+    return pid, ids
 
 
 def _cover(conn, pid):
@@ -196,7 +198,8 @@ def test_failures_do_not_loop_or_lose_the_photo_index(pconn, scorer):  # noqa: F
 def test_cover_api(client, pconn):  # noqa: F811
     c, _ = client
     ids = _faces(pconn, _image(pconn), 1, n=3) + _faces(pconn, _image(pconn), 2, n=3)
-    pid = c.post("/api/people", json={"cluster": 1, "name": "花子", "is_child": True}).json()["id"]
+    pid = c.post("/api/people", json={"cluster": 1, "name": "花子"}).json()["id"]
+    assert c.put(f"/api/people/{pid}/child", json={"is_child": True}).json() == {"is_child": True}
     c.post("/api/people", json={"cluster": 2, "name": "太郎"})
     assert {p["name"]: p["is_child"] for p in c.get("/api/people").json()["people"]} == {"花子": True, "太郎": False}
 

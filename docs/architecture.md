@@ -114,7 +114,7 @@ CPUノード・GPUノード ──VPCゲートウェイエンドポイント─�
 | GET | `/api/images/{id}/similar?limit=&year=&no_screenshots=&person=` | この写真に見た目の近い写真（保存してあるベクトルで探す。この写真自身は除く） |
 | GET | `/api/people` | 名前を付けた人と、名前のない顔のまとまり（[ADR 0025](decisions/0025-people.md)）。顔のベクトルは返さない |
 | GET | `/api/people/clusters/{n}` | まとまりの顔（名前を付ける前に見る） |
-| POST | `/api/people` | まとまりに名前を付ける（`{cluster, name, is_child}`）。同じ名前の人がいれば、その人に足す |
+| POST | `/api/people` | まとまりに名前を付ける（`{cluster, name}`）。同じ名前の人がいれば、その人に足す |
 | PATCH | `/api/people/{id}` | 名前を変える（`{name, merge}`）。同じ名前の人がいれば 409、merge ならその人にまとめる |
 | GET | `/api/people/{id}/images?limit=&offset=` | その人が写っている写真（写真の日付の新しい順） |
 | DELETE | `/api/people/{id}` | 名前を消す（顔は名前のない状態に戻る） |

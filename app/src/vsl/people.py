@@ -135,11 +135,8 @@ def cluster_faces(conn, cluster: int, limit: int = 24) -> list[int]:
     return [r["id"] for r in rows]
 
 
-def name_cluster(conn, cluster: int, name: str, is_child: bool = False) -> tuple[dict, int]:
-    """まとまりに名前を付ける。同じ名前の人がいれば、その人に足す（「子ども」の印は、付けることだけできる）。
-
-    (人, 結び付けた顔の数) を返す。
-    """
+def name_cluster(conn, cluster: int, name: str) -> tuple[dict, int]:
+    """まとまりに名前を付ける。同じ名前の人がいれば、その人に足す。(人, 結び付けた顔の数) を返す。"""
     name = name.strip()
     with conn.transaction():
         person = conn.execute(
@@ -152,8 +149,6 @@ def name_cluster(conn, cluster: int, name: str, is_child: bool = False) -> tuple
             " WHERE cluster = %s AND person_id IS NULL",
             (person["id"], cluster),
         ).rowcount
-        if is_child:
-            set_child(conn, person["id"], True)
     return person, n
 
 
