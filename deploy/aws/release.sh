@@ -6,6 +6,10 @@
 # イメージに入るファイル（app/src・依存・Dockerfile、web/）を変えていないときは、IMAGES_FROM=<前のリビジョン> を付けると、ビルドせずに前のイメージへ
 # 今のリビジョンのタグを付ける（ECR の中だけで済み、数GB の push をしない）。
 #   IMAGES_FROM=57e67e1a4c6e deploy/aws/release.sh
+#
+# 週に1回の更新では OS_UPDATES=1 を付ける。Dockerfile の apt-get upgrade・apk upgrade はビルドキャッシュが残っていると使い回され、
+# 新しく出た OS の修正が入らないので、その段だけ作り直す。
+#   OS_UPDATES=1 deploy/aws/release.sh
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 export AWS_PROFILE="${AWS_PROFILE:-vsl}" AWS_REGION=ap-northeast-1
@@ -50,9 +54,16 @@ image() {
   echo "$REG/vsl/$name@$digest"
 }
 
-APP_IMAGE="$(image app app --target app)"
+# ml の base は app で作り直したものがキャッシュから使われるので、app にだけ付ける
+app_opts=() web_opts=()
+if [ -n "${OS_UPDATES:-}" ]; then
+  app_opts=(--no-cache-filter base)
+  web_opts=(--no-cache-filter web)
+fi
+# bash 3.2（macOS）は空の配列をそのまま展開すると set -u で止まる
+APP_IMAGE="$(image app app --target app ${app_opts[@]+"${app_opts[@]}"})"
 ML_IMAGE="$(image ml app --target ml)"
-WEB_IMAGE="$(image web web)"
+WEB_IMAGE="$(image web web ${web_opts[@]+"${web_opts[@]}"})"
 # $(...) の中では set -e が効かない（macOS の bash 3.2 には inherit_errexit がない）ので、
 # ビルドに失敗してもここまで来る。ダイジェストのない配布物を置かないよう、ここで確かめる（2026-12-07）
 for ref in "$APP_IMAGE" "$ML_IMAGE" "$WEB_IMAGE"; do

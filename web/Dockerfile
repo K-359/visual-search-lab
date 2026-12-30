@@ -8,7 +8,7 @@ RUN npm run build
 
 # 公式の nginx イメージを使う。非特権版（nginxinc/nginx-unprivileged）は更新が遅れていて、
 # 2026-12-05 時点で修正前の 1.30.6 だった（ECR のスキャンで nginx の CRITICAL が見つかった）
-FROM nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3
+FROM nginx:1.30.8-alpine@sha256:8eb04fe3b385090e9aa02961f77398ad09b6bf33ab07f6669a5bb7acce22c0d3 AS web
 # ベースイメージの公開より後に出たセキュリティ更新を当て、root ではなく nginx ユーザー（101）で動くようにする。
 # PID ファイルを /tmp に移し、キャッシュのディレクトリを nginx ユーザーのものにする
 RUN apk upgrade --no-cache \

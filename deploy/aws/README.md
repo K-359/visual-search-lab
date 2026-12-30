@@ -14,6 +14,8 @@ deploy.sh ── SSM Run Command ───────────────�
 |---|---|---|
 | `upload-model.sh` | Mac | Hugging Face のキャッシュにあるモデル（約5GB）をモデル用バケットに置く。初回とモデルを変えたときだけ |
 | `release.sh` | Mac | イメージを amd64 でビルドして ECR に push し、Compose の設定とホスト用のスクリプトをまとめてモデル用バケットに置く。タグは Git のリビジョン（12桁）で、上書きできない |
+| `security-check.sh` | Mac | 週に1回の点検で見るもの（Dependabot、部品の穴、本番のイメージのスキャン、バックアップ）をまとめて出す |
+| `update-packages.sh` | Mac | Python・npm の部品を範囲の中の最新にする。ベクトルを決める部品は止める |
 | `deploy.sh <rev>` | Mac | SSM で CPU機に配布物を展開し、`host/install.sh` を実行する |
 | `host/install.sh` | CPU機 | IMDS の遮断、シークレットの書き出し、モデルの配置、`docker compose up`、`tailscale serve`（Web 画面の HTTPS と、PostgreSQL・Qdrant の TCP の転送） |
 | `gpu-index.sh <rev> [--spot]` | Mac | GPU機を起動テンプレート（`gpu.tf`）から起動し、SSM で `host/gpu-setup.sh` を実行する。g6 → g5 → g4dn の順に、空きのある AZ を探す |
@@ -31,8 +33,7 @@ AWS を変える作業（デプロイ、CPU機での操作など）は、Claude 
 |---|---|---|
 | 毎週 | iPhone から写真を足す | Web 画面の「追加」。写真を選ぶ画面の「オプション」で、フォーマットを「現在のフォーマット」、位置情報をオンにする（[写真を足す](#写真を足す毎週)） |
 | ときどき | 失敗した写真がないか見る | 「状況」タブ。失敗があれば「再試行」 |
-| 月に1回 | セキュリティ更新（イメージ） | ベースイメージと Python・npm のパッケージの修正を取り込み、`release.sh` でビルドし直して（`IMAGES_FROM` は付けない）、ECR のスキャン結果を見てから `deploy.sh` |
-| 月に1回 | セキュリティ更新（CPU機の OS・Tailscale・Docker） | SSM で `sudo dnf check-release-update` を見て、`sudo dnf upgrade --releasever=latest -y` の後に再起動する。Amazon Linux 2023 は、AMI の版に固定されていて自動では更新しない [要確認] |
+| 毎週 | セキュリティの点検と更新 | Claude Code に「セキュリティチェックをして」と頼む（[週に1回のセキュリティの点検](#週に1回のセキュリティの点検)） |
 | 月に1回 | 顔をまとめ直す（ピープル） | 新しい写真に写った、名前のまだない人をまとまりの一覧に出す。CPU機で `sudo touch /run/vsl-keep-awake` を置き、`sudo docker exec vsl-faces-1 python -m vsl.faces cluster` を実行して、目印を消す。名前を付けた顔は動かない。名前のない顔のまとまりの番号は振り直される（[ADR 0025](../../docs/decisions/0025-people.md)） |
 | 数か月に1回 | 外付け SSD のオフラインのコピーを新しくする | iPhone から足した写真は、S3 と iPhone にしかない。[photo-export.md](../../docs/setup/photo-export.md) の手順で、新しい分を SSD に書き出す |
 | クレジットの終了前 | 終了に備える | 終了後は、止めている間も EBS・S3・ECR の費用がかかる。続けるか、費用を下げるかを決める |
@@ -45,6 +46,29 @@ AWS を変える作業（デプロイ、CPU機での操作など）は、Claude 
 - 新しい写真の顔を探し、名前を付けた人に近い顔は自動で結び付ける（faces。[ADR 0025](../../docs/decisions/0025-people.md)）
 - 費用が予算を超えそうなら、アラートがメールで届く
 - push のたびに、GitHub Actions でテストと web のビルド
+
+### 週に1回のセキュリティの点検
+
+週に1回、Claude Code に「セキュリティチェックをして」と頼み、次の順で行う（2026-12-30 から。それまでは月1回の更新だけだった）。GitHub の Dependabot のアラート、シークレットスキャン、キーの push を止める機能もオンにしてある。更新の PR を自動で作る機能は使わない。
+
+1. **見る**: `aws login --profile vsl` の後に `deploy/aws/security-check.sh`。Dependabot、Python・npm の部品、本番のイメージ、バックアップをまとめて出す。イメージの再スキャンを ECR に頼むほかは読み取りだけで、CPU機は止まったままでよい。
+2. **分ける**: 見つかった穴を、本番で使っている部品・機能に当たるかで分ける。当たらないものや直った版がないものは、理由を付けて待つ。`experiments/` は本番で動かないので、急がない。
+3. **部品を上げる**: `deploy/aws/update-packages.sh` で、範囲の中の最新にする。ベースイメージ（`app/Dockerfile`・`web/Dockerfile`）に新しいものがあれば、タグとダイジェストを書き換える。大きな版の上げは、変わった点を調べてからユーザーと決める。
+4. **確かめてコミットする**: Python のテストと web のビルドを通し、合成データの画面を見る。上げる部品がなく OS の修正だけを入れるときは、`git commit --allow-empty` で新しいリビジョンにする（イメージのタグは上書きできないため）。
+5. **本番に当てる**: ユーザーの許可を取ってから、`OS_UPDATES=1 deploy/aws/release.sh`、スキャンの確認、バックアップ、`deploy.sh`、動きの確認（[デプロイ](#デプロイ)）。何も変わらない週は出さない。
+6. **CPU機の OS・Tailscale・Docker**: 5 と一緒に許可を取り、`/run/vsl-keep-awake` を置いて、SSM で `sudo dnf check-release-update` を見る。更新があれば `sudo dnf upgrade --releasever=latest -y` の後に再起動し、コンテナと Tailscale が戻ることを確かめる。Amazon Linux 2023 は、AMI の版に固定されていて自動では更新しない [要確認]。
+7. **報告する**: 見たもの、当てたもの、待っているもの（理由つき）を短くまとめる。
+
+**ベクトルを決める部品は毎週は上げない。** `torch`・`transformers`・`pillow` などの版が変わると、作ってあるインデックスとベクトルがずれる（[ADR 0017](../../docs/decisions/0017-embedding-model-wemm-2b.md)）。`update-packages.sh` はこれらを今の版に止める。使い方に当たる穴が見つかったときだけ、合成画像でベクトルが変わらないことを確かめて上げる。ずれるなら、インデックスを作り直すかをユーザーと決める。
+
+待っているもの（2026-12-30）:
+
+| 部品 | 内容 | 待っている理由 |
+|---|---|---|
+| `transformers` 5.2.0 | HIGH 5件 | 悪意のあるモデルの読み込みや、使っていない機能（`serve`・`save_pretrained`・`load_custom_generate`）の穴。リビジョンを固定した1つのモデルだけを、外に通信できないコンテナで使う（GPU機の indexer は外に通信できるが、読むモデルは同じ）。上げるとベクトルがずれる |
+| `pillow` 13.0.0 | MODERATE 1件（ImageMath） | ImageMath を使っていない。直った版もない |
+| perl（app・ml） | CRITICAL 2件・HIGH 1件 | アプリは Perl を呼ばない。ビルドのときに更新を当てても残った |
+| util-linux（app・ml） | HIGH 4件 | 2026-12-05 の時点で Debian に直った版がなく、2026-12-30 のビルドでも残った |
 
 ## 初回だけ行うこと
 
@@ -210,7 +234,7 @@ sudo docker exec vsl-postgres-1 psql -U vsl -d vsl -c "UPDATE images SET status 
 
 リビジョン 1f6558e88a72。変えたのは web だけだが、Mac のビルドキャッシュが消えていて app・ml も作り直しになり、PostgreSQL と Qdrant 以外のコンテナがすべて入れ替わった。CPU機は起動していたので、目印を置いてバックアップ（39.9MB）とデプロイをし、最後に消した。配信している index.html が新しい JS（`index-BHxW9Wx6.js`）を指すことと、年・ピープル・状況・検索の API が 200 を返すことを確かめた。
 
-ECR のスキャンは、app・ml が CRITICAL 2・HIGH 5・MEDIUM 8（前回は HIGH 4・MEDIUM 2）、web が MEDIUM 6（前回は 0）に増えた。増えたのは perl・sqlite3・nginx で、デプロイ前に動いていたイメージにも同じ版が入っていたので、前回のスキャンの後に公開されたもの。CRITICAL の2件（CVE-2026-151128・151129）は Perl の Module::Load の問題で、アプリは Perl を呼ばない。ビルドのときに `apt-get upgrade` と `apk upgrade` を当てても残ったので、修正版が出たら月1回の更新で取り込む。
+ECR のスキャンは、app・ml が CRITICAL 2・HIGH 5・MEDIUM 8（前回は HIGH 4・MEDIUM 2）、web が MEDIUM 6（前回は 0）に増えた。増えたのは perl・sqlite3・nginx で、デプロイ前に動いていたイメージにも同じ版が入っていたので、前回のスキャンの後に公開されたもの。CRITICAL の2件（CVE-2026-151128・151129）は Perl の Module::Load の問題で、アプリは Perl を呼ばない。ビルドのときに `apt-get upgrade` と `apk upgrade` を当てても残ったので、修正版が出たら週1回の更新で取り込む。
 
 ## 2026-12-09 のスクロールできない・先頭に戻されるのを直す
 
