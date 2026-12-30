@@ -1,4 +1,4 @@
-# push と PR のたびに、Python のテストと web のビルドを動かす。デプロイはしない（AWS には触れない）
+# push と PR のたびに、Python のテスト、web のビルド、画面の e2e テストを動かす。デプロイはしない（AWS には触れない）
 # アクションはコミットのハッシュで固定する（タグは付け替えられるため）
 name: CI
 
@@ -59,3 +59,22 @@ jobs:
           cache-dependency-path: web/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npm run build # 型チェック（tsc -b）と vite のビルド
+
+  e2e:
+    name: 画面の e2e テスト
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run e2e:typecheck # 偽物の API が src/api.ts の型と合っているか
+      - run: npx playwright install --with-deps webkit
+      - run: npm run e2e

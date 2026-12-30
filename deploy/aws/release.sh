@@ -27,7 +27,7 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 # イメージの中身を決めるファイル（テストなどは含まない）
-IMAGE_INPUTS=(app/Dockerfile app/.dockerignore app/pyproject.toml app/uv.lock app/src web)
+IMAGE_INPUTS=(app/Dockerfile app/.dockerignore app/pyproject.toml app/uv.lock app/src web ':(exclude)web/e2e')
 
 # 1つのイメージを作って push し、ダイジェスト付きの名前を出力する。同じリビジョンが push 済みなら作らない
 image() {
