@@ -55,7 +55,7 @@ AWS を変える作業（デプロイ、CPU機での操作など）は、Claude 
 2. **分ける**: 見つかった穴を、本番で使っている部品・機能に当たるかで分ける。当たらないものや直った版がないものは、理由を付けて待つ。`experiments/` は本番で動かないので、急がない。
 3. **部品を上げる**: `deploy/aws/update-packages.sh` で、範囲の中の最新にする。ベースイメージ（`app/Dockerfile`・`web/Dockerfile`）と PostgreSQL・Qdrant（`deploy/compose/compose.yaml`。PostgreSQL は `.github/workflows/ci.yml` も）に新しいものがあれば、タグとダイジェストを書き換える。Qdrant は、今の版で作ったデータを新しい版で開けることを使い捨てのコンテナで確かめる。大きな版の上げは、変わった点を調べてからユーザーと決める。
 4. **確かめてコミットする**: Python のテストと web のビルドを通し、合成データの画面を見る。上げる部品がなく OS の修正だけを入れるときは、`git commit --allow-empty` で新しいリビジョンにする（イメージのタグは上書きできないため）。
-5. **本番に当てる**: ユーザーの許可を取ってから、`OS_UPDATES=1 deploy/aws/release.sh`、スキャンの確認、バックアップ、`deploy.sh`、動きの確認（[デプロイ](#デプロイ)）。何も変わらない週は出さない。
+5. **本番に当てる**: ユーザーの許可を取ってから、`OS_UPDATES=1 deploy/aws/release.sh`、スキャンの確認、バックアップ、`deploy.sh`、動きの確認（[デプロイ](#デプロイ)）。デプロイの前後で、決まった言葉と合成画像のベクトル、写真・顔の件数、検索結果の並びが同じことも確かめる。何も変わらない週は出さない。
 6. **CPU機の OS・Tailscale・Docker**: 5 と一緒に許可を取り、`/run/vsl-keep-awake` を置いて、SSM で `sudo dnf check-release-update` を見る。更新があれば `sudo dnf upgrade --releasever=latest -y` の後に再起動し、コンテナと Tailscale が戻ることを確かめる。Amazon Linux 2023 は、AMI の版に固定されていて自動では更新しない [要確認]。
 7. **報告する**: 見たもの、当てたもの、待っているもの（理由つき）を短くまとめる。
 
@@ -67,7 +67,7 @@ AWS を変える作業（デプロイ、CPU機での操作など）は、Claude 
 |---|---|---|
 | `transformers` 5.2.0 | HIGH 5件 | 悪意のあるモデルの読み込みや、使っていない機能（`serve`・`save_pretrained`・`load_custom_generate`）の穴。リビジョンを固定した1つのモデルだけを、外に通信できないコンテナで使う（GPU機の indexer は外に通信できるが、読むモデルは同じ）。上げるとベクトルがずれる |
 | `pillow` 13.0.0 | MODERATE 1件（ImageMath） | ImageMath を使っていない。直った版もない |
-| perl（app・ml） | CRITICAL 2件・HIGH 1件 | アプリは Perl を呼ばない。ビルドのときに更新を当てても残った |
+| perl（app・ml） | CRITICAL 2件・HIGH 1件 | アプリは Perl を呼ばない。2026-12-30 の更新（`OS_UPDATES=1`）でも残った |
 | util-linux（app・ml） | HIGH 4件 | 2026-12-05 の時点で Debian に直った版がなく、2026-12-30 のビルドでも残った |
 
 ## 初回だけ行うこと
@@ -229,6 +229,12 @@ sudo docker exec vsl-postgres-1 psql -U vsl -d vsl -c "UPDATE images SET status 
 ```
 
 2026-12-05 に CPU機で確かめた（リビジョン 7250e2997a6c）。確認用のテーブルに値を入れてバックアップを取り、値を書き換えてから復元すると、バックアップ時点の値に戻った。ダンプは数KB（写真0枚のとき）。Mac から読むと 403 になり、GPU機のロールも読めない（ポリシーシミュレーターで確認）。
+
+## 2026-12-30 の週1回のセキュリティの点検（1回目）
+
+リビジョン 7c113a93b0be。nginx 1.30.9、Qdrant 1.20.4、python・node・postgres の新しいイメージ、Python の部品 約40個。ECR のスキャンは、web が MEDIUM 6 → 0、app・ml は変わらず CRITICAL 2・HIGH 5・MEDIUM 8（上の「待っているもの」）。
+
+目印を置いてバックアップ（39.9MB）を取ってからデプロイした。すべてのコンテナが入れ替わった。続けて CPU機の OS を 2023.12.20261127 → 2023.12.20261219 に上げ（64個。Important のセキュリティ修正 34件、カーネル 6.18.65、Tailscale 1.106.6）、再起動した。デプロイの後と再起動の後のどちらも、言葉8個と合成画像1枚のベクトル（cos 1.0000000）、写真・顔の件数、検索結果の並びが更新前と同じだった。再起動の後も、faces・query-embedder から IMDS とインターネットに届かないこと、Mac から Tailscale 経由で画面が開くことを確かめた。
 
 ## 2026-12-30 のピープルのタブで一覧に戻る
 
