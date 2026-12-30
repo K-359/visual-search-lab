@@ -42,8 +42,17 @@ function filterParams(p: URLSearchParams, f: Filters) {
 export type Cursor = string; // 一覧の続きを取るための値（中身は API が決める）
 export type Status = { counts: Record<Image["status"], number>; total: number };
 // ピープル（ADR 0025）。cover_url・url は顔の切り抜き
-export type Person = { id: number; name: string; photos: number | null; cover_url: string | null };
+export type Person = { id: number; name: string; photos: number | null; cover_url: string | null; is_child: boolean };
 export type FaceCluster = { cluster: number; faces: number; photos: number; cover_url: string | null };
+// 代表写真の候補（ADR 0028）。chosen は本人が選んだ顔で、null なら auto（自動の1位）が代表。scored が false なら、まだ写りの良さで並んでいない
+export type CoverCandidates = {
+  chosen: number | null;
+  auto: number | null;
+  scored: boolean;
+  is_child: boolean;
+  faces: { id: number; url: string }[];
+  next: number | null;
+};
 export type PersonImages = { person: { id: number; name: string }; images: Image[]; total: number; next: number | null };
 export type UploadResult = { name: string; result: "new" | "duplicate" | "error"; error?: string };
 
@@ -125,11 +134,11 @@ export const api = {
   clusterFaces: (cluster: number) =>
     fetch(`/api/people/clusters/${cluster}`).then((r) => json<{ cluster: number; faces: { id: number; url: string }[] }>(r)),
   // まとまりに名前を付ける。同じ名前の人がいれば、その人に足す
-  namePerson: (cluster: number, name: string) =>
+  namePerson: (cluster: number, name: string, isChild: boolean) =>
     fetch("/api/people", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ cluster, name }),
+      body: JSON.stringify({ cluster, name, is_child: isChild }),
     }).then((r) => json<{ id: number; name: string; added_faces: number }>(r)),
   // 同じ名前の人がいると 409。merge なら、その人にまとめる（返る id はまとめた先の人）
   renamePerson: (id: number, name: string, merge = false) =>
@@ -155,6 +164,21 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ face_ids: faceIds }),
     }).then((r) => json<{ removed: number }>(r)),
+  personCover: (id: number, offset = 0, limit = 12) =>
+    fetch(`/api/people/${id}/cover?offset=${offset}&limit=${limit}`).then((r) => json<CoverCandidates>(r)),
+  // 代表写真を選ぶ。null なら自動に戻す
+  setCover: (id: number, faceId: number | null) =>
+    fetch(`/api/people/${id}/cover`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ face_id: faceId }),
+    }).then((r) => json<{ chosen: number | null }>(r)),
+  setChild: (id: number, isChild: boolean) =>
+    fetch(`/api/people/${id}/child`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_child: isChild }),
+    }).then((r) => json<{ is_child: boolean }>(r)),
   personImages: (id: number, offset = 0, limit = 120) =>
     fetch(`/api/people/${id}/images?offset=${offset}&limit=${limit}`).then((r) => json<PersonImages>(r)),
   status: () => fetch("/api/status").then((r) => json<Status>(r)),

@@ -459,7 +459,8 @@ def _face_url(face_id: int | None) -> str | None:
 
 
 def _person_out(row: dict) -> dict:
-    return {"id": row["id"], "name": row["name"], "photos": row.get("photos"), "cover_url": _face_url(row.get("cover_face_id"))}
+    return {"id": row["id"], "name": row["name"], "photos": row.get("photos"), "cover_url": _face_url(row.get("cover_face_id")),
+            "is_child": row["is_child"]}
 
 
 class PersonName(BaseModel):
@@ -476,6 +477,15 @@ class FaceIds(BaseModel):
 
 class NewPerson(PersonName):
     cluster: int = Field(ge=1)
+    is_child: bool = False
+
+
+class Cover(BaseModel):
+    face_id: int | None  # None なら自動に戻す
+
+
+class Child(BaseModel):
+    is_child: bool
 
 
 @app.get("/api/people")
@@ -507,7 +517,7 @@ def cluster_faces(cluster: int) -> dict:
 def create_person(body: NewPerson) -> dict:
     """まとまりに名前を付ける。同じ名前の人がいれば、その人に足す。"""
     with _conn() as conn:
-        person, n = people.name_cluster(conn, body.cluster, body.name)
+        person, n = people.name_cluster(conn, body.cluster, body.name, body.is_child)
     if n == 0:
         raise HTTPException(404, "このまとまりはありません（まとめ直されたか、名前が付いています）")
     return {"id": person["id"], "name": person["name"], "added_faces": n}
@@ -560,6 +570,44 @@ def remove_person_faces(person_id: int, body: FaceIds) -> dict:
     with _conn() as conn:
         n = people.remove_faces(conn, person_id, body.face_ids)
     return {"removed": n}
+
+
+@app.get("/api/people/{person_id}/cover")
+def cover_candidates(
+    person_id: int,
+    limit: Annotated[int, Query(ge=1, le=200)] = 12,
+    offset: Annotated[int, Query(ge=0)] = 0,
+) -> dict:
+    """代表写真の候補（写りの良い順。ADR 0028）。chosen は本人が選んだ顔（なければ null）、auto は自動の1位。点は返さない。"""
+    with _conn() as conn:
+        res = people.cover_candidates(conn, person_id)
+    if not res:
+        raise HTTPException(404, "この人は見つかりません")
+    nxt = offset + limit
+    return {
+        **{k: res[k] for k in ("chosen", "auto", "scored", "is_child")},
+        "faces": [{"id": i, "url": _face_url(i)} for i in res["faces"][offset:nxt]],
+        "next": nxt if nxt < len(res["faces"]) else None,
+    }
+
+
+@app.put("/api/people/{person_id}/cover")
+def set_cover(person_id: int, body: Cover) -> dict:
+    """代表写真を選ぶ。face_id が null なら自動に戻す。"""
+    with _conn() as conn:
+        if not people.set_cover(conn, person_id, body.face_id):
+            raise HTTPException(404, "この人か、この人の顔が見つかりません")
+    return {"chosen": body.face_id}
+
+
+@app.put("/api/people/{person_id}/child")
+def set_child(person_id: int, body: Child) -> dict:
+    """「子ども」の印を変える。付けた人は見栄えを採点しない（ADR 0028）。"""
+    with _conn() as conn:
+        if not people.get_person(conn, person_id):
+            raise HTTPException(404, "この人は見つかりません")
+        people.set_child(conn, person_id, body.is_child)
+    return {"is_child": body.is_child}
 
 
 @app.get("/api/people/{person_id}/images")

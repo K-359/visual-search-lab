@@ -1,5 +1,7 @@
 """未処理の画像を Embedding にして Qdrant に登録する（thumbnailed → indexed）。
 
+手が空いているときは、ピープルの代表写真のための採点もする（looks.py、ADR 0028）。
+
 大量の取り込みは GPU 機で行う（ADR 0014）。週に100枚ほどの追加は CPU機で動かし続ける（ADR 0021）。
 Mac では MPS で動く。
 
@@ -25,7 +27,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 import httpx
 from PIL import Image
 
-from vsl import db, embedding, queue, storage, vectors
+from vsl import db, embedding, looks, queue, storage, vectors
 from vsl.config import Settings, get_settings
 from vsl.embedding import Embedder
 from vsl.storage import ObjectNotFound, Storage
@@ -149,7 +151,11 @@ def main() -> None:
     with db.connect() as conn, ThreadPoolExecutor(args.load_threads, thread_name_prefix="load") as pool:
         db.migrate(conn)
         indexer = Indexer(conn, fetch, embedder, qc, collection, settings, args.batch, pool, stopper)
-        run_loop(indexer.step, stopper, idle_sleep=10.0, exit_when_empty=args.exit_when_empty)
+        step = indexer.step
+        if settings.originals_url and not args.exit_when_empty:  # 動かし続ける CPU機だけ。写真のインデックスを先にする
+            scorer = looks.Scorer(conn, looks.from_api(settings.originals_url), embedder, pool, stopper)
+            step = lambda: indexer.step() or scorer.step()  # noqa: E731
+        run_loop(step, stopper, idle_sleep=10.0, exit_when_empty=args.exit_when_empty)
         indexer.drain()
     log.info("indexer を終了しました（%d 枚）", indexer.stats["images"])
 

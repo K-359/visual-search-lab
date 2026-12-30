@@ -26,6 +26,7 @@
 | 都道府県・国 | DB・API | 位置情報から CPU機の中で決める（座標は外部に送らない。[ADR 0024](decisions/0024-search-by-place.md)）。API は都道府県・国だけを返し、座標は返さない |
 | 検索に使う画像 | 保存・ログ | 画像で探すときの画像（2026-12-08 から）。メモリの中で Embedding にするだけで、保存せず、ログにも出さない。ファイル名も送らない |
 | 顔のベクトル・枠 | PostgreSQL | **生体情報**（[ADR 0025](decisions/0025-people.md)、2026-12-08 から）。本人以外の顔も含む。CPU機の中で作り、外部に送らない。ログ・エラー・検索結果の応答に出さない（ログは数だけ）。Qdrant には入れない。バックアップ（pg_dump）に含まれる。写真を完全に削除すると顔も消える。`python -m vsl.faces purge-all` で顔のデータを全部消せる |
+| 顔の写りの点 | PostgreSQL | 代表写真を選ぶための点（[ADR 0028](decisions/0028-cover-photo-by-looks.md)、2026-12-30 から）。名前を付けた人の顔だけに付け、同じ人の写真の中で比べるためだけに使う。画面・API・ログに出さない。人から外した顔の点は消す。「子ども」の印を付けた人は見栄えを採点しない |
 
 ## 3. 段階ごとのデータの置き場所
 
@@ -114,7 +115,7 @@ k3sには、EKSのIRSAやPod Identityのような、PodごとにIAMロールを�
 | CPU機の `api`・`thumbnailer` | CPU機のIAMロールを使う（IMDS経由）。写真用バケットの読み書きと削除マーカーの作成（`s3:DeleteObject`）。`s3:DeleteObjectVersion` は持たせない |
 | CPU機の `web`・`query-embedder`・PostgreSQL・Qdrant | **IMDSに届かないようにする**。AWSの権限を持たない。`query-embedder` のモデル重みは、デプロイ時にホストのボリュームへ置く |
 | GPU機の `indexer` | GPU機のIAMロールを使う。写真用バケットとモデル用バケットの読み取りだけ |
-| CPU機の `indexer` | **IMDSに届かないようにする**。AWSの権限を持たない。原本は `api` から受け取る（[ADR 0021](decisions/0021-cpu-indexer-for-weekly-uploads.md)）。PostgreSQL・Qdrant の接続情報は持つ |
+| CPU機の `indexer` | **IMDSに届かないようにする**。AWSの権限を持たない。原本と、代表写真を採点するためのプレビューは `api` から受け取る（[ADR 0021](decisions/0021-cpu-indexer-for-weekly-uploads.md)、[ADR 0028](decisions/0028-cover-photo-by-looks.md)）。PostgreSQL・Qdrant の接続情報は持つ |
 | CPU機の `faces` | **IMDSに届かないようにする**。AWSの権限を持たない。プレビューは `api` から受け取る（[ADR 0026](decisions/0026-faces-worker-without-aws.md)）。PostgreSQL の接続情報だけを持つ。モデルの重みはイメージに入れてある |
 
 - IMDSのホップ制限は2にする。1のままだと、ブリッジネットワークのコンテナはIMDSに届かない

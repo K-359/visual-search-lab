@@ -39,6 +39,7 @@
 | [0025](0025-people.md) | ピープルは、CPU機の中で顔を見つけてベクトルにし、まとめた顔に本人が名前を付ける | Accepted（一部を 0026・0027 で変更） |
 | [0026](0026-faces-worker-without-aws.md) | faces ワーカーは AWS の権限を持たず、顔の切り抜きは保存せずに api が作る | Accepted |
 | [0027](0027-select-person-to-filter.md) | 検索では、人は言葉から読まず、選んで絞る | Accepted |
+| [0028](0028-cover-photo-by-looks.md) | ピープルの代表写真は、写りの良さで自動で選び、本人が変えられるようにする | Accepted |
 
 ## テンプレート
 

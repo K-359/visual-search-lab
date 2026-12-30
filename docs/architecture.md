@@ -43,7 +43,7 @@ CPUノード・GPUノード ──VPCゲートウェイエンドポイント─�
 | `api` | CPUノード | FastAPI。アップロード、検索、メタデータ、処理状況、画像の配信 |
 | `query-embedder` | CPUノード | テキストクエリのEmbedding生成。モデルでメモリを数GB使うため `api` と分離 |
 | `thumbnailer` | CPUノード | サムネイル・プレビュー生成、EXIF抽出。インデックス前でも一覧表示できるようにする |
-| `indexer` | GPUノード（Phase 1 では、毎週の追加分は CPU機でも動かす。[ADR 0021](decisions/0021-cpu-indexer-for-weekly-uploads.md)） | 未処理画像をバッチでEmbedding化し、Qdrantにupsert |
+| `indexer` | GPUノード（Phase 1 では、毎週の追加分は CPU機でも動かす。[ADR 0021](decisions/0021-cpu-indexer-for-weekly-uploads.md)） | 未処理画像をバッチでEmbedding化し、Qdrantにupsert。CPU機では、手が空いているときにピープルの代表写真のための採点もする（[ADR 0028](decisions/0028-cover-photo-by-looks.md)） |
 | `faces` | CPUノード | 顔をまだ探していない写真のプレビューを `api` から受け取り、顔を見つけてベクトルにして PostgreSQL に書く。近い顔をまとめる（`python -m vsl.faces cluster`）。AWS の権限を持たない（[ADR 0025](decisions/0025-people.md)・[0026](decisions/0026-faces-worker-without-aws.md)） |
 | `import-cli` | Mac | 初回一括取り込み。除外リストの写真を除き、ハッシュを事前照会して未登録分だけ `api` に送る。完全削除（`purge`）も行う |
 | `embedding`（共通ライブラリ） | ― | `query-embedder` と `indexer` で**前処理・instruction・モデル読み込みを完全に共通化**する |
@@ -114,12 +114,15 @@ CPUノード・GPUノード ──VPCゲートウェイエンドポイント─�
 | GET | `/api/images/{id}/similar?limit=&year=&no_screenshots=&person=` | この写真に見た目の近い写真（保存してあるベクトルで探す。この写真自身は除く） |
 | GET | `/api/people` | 名前を付けた人と、名前のない顔のまとまり（[ADR 0025](decisions/0025-people.md)）。顔のベクトルは返さない |
 | GET | `/api/people/clusters/{n}` | まとまりの顔（名前を付ける前に見る） |
-| POST | `/api/people` | まとまりに名前を付ける（`{cluster, name}`）。同じ名前の人がいれば、その人に足す |
+| POST | `/api/people` | まとまりに名前を付ける（`{cluster, name, is_child}`）。同じ名前の人がいれば、その人に足す |
 | PATCH | `/api/people/{id}` | 名前を変える（`{name, merge}`）。同じ名前の人がいれば 409、merge ならその人にまとめる |
 | GET | `/api/people/{id}/images?limit=&offset=` | その人が写っている写真（写真の日付の新しい順） |
 | DELETE | `/api/people/{id}` | 名前を消す（顔は名前のない状態に戻る） |
 | GET | `/api/people/{id}/faces?limit=&offset=` | その人の顔（自動で結び付けた顔、小さい顔から） |
 | POST | `/api/people/{id}/faces/remove` | 「この人ではない」顔を外す（`{face_ids}`）。自動で結び付けるときも、この人には戻さない |
+| GET | `/api/people/{id}/cover?limit=&offset=` | 代表写真の候補（写りの良い順。[ADR 0028](decisions/0028-cover-photo-by-looks.md)）。点は返さない |
+| PUT | `/api/people/{id}/cover` | 代表写真を選ぶ（`{face_id}`）。null なら自動に戻す |
+| PUT | `/api/people/{id}/child` | 「子ども」の印を変える（`{is_child}`）。付けた人は見栄えを採点しない |
 | GET | `/api/faces/{id}/thumbnail` | 顔の切り抜き。保存せず、プレビューから作る（[ADR 0026](decisions/0026-faces-worker-without-aws.md)） |
 | GET | `/api/status` | 状態ごとの件数 |
 | POST | `/api/images/{id}/retry` | 失敗した画像の再投入 |

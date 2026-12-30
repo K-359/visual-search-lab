@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, type FaceCluster, type Image, type Person } from "./api";
+import { api, type CoverCandidates, type FaceCluster, type Image, type Person } from "./api";
 import { Icon } from "./icons";
 import { Grid, PageTitle, type OnOpen } from "./parts";
 import { pageScroller, scrollPageTop } from "./scroller";
@@ -104,6 +104,19 @@ function FaceImage({ url, size }: { url: string | null; size?: number }) {
   );
 }
 
+// 子どもの代表写真は、見栄えを採点せずに選ぶ（ADR 0028）
+function ChildCheck({ checked, onChange, disabled }: { checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
+  return (
+    <label className="child-check">
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <span>
+        子ども
+        <small>代表写真を、見栄えではなく笑顔とはっきり写っていることで選びます</small>
+      </span>
+    </label>
+  );
+}
+
 function BackButton({ onClick }: { onClick: () => void }) {
   return (
     <button className="back-button" onClick={onClick}>
@@ -127,6 +140,7 @@ function ClusterPage({
 }) {
   const [faces, setFaces] = useState<{ id: number; url: string }[] | null>(null);
   const [name, setName] = useState("");
+  const [isChild, setIsChild] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -137,13 +151,14 @@ function ClusterPage({
       .catch((err) => setError(`読み込めませんでした（${(err as Error).message}）`));
   }, [cluster.cluster]);
 
+  const exists = names.includes(name.trim());
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) return;
     setBusy(true);
     setError("");
     try {
-      const res = await api.namePerson(cluster.cluster, name.trim());
+      const res = await api.namePerson(cluster.cluster, name.trim(), isChild && !exists);
       onNamed(res.id);
     } catch (err) {
       setError(`名前を付けられませんでした（${(err as Error).message}）`);
@@ -151,7 +166,6 @@ function ClusterPage({
     }
   };
 
-  const exists = names.includes(name.trim());
   return (
     <section>
       <BackButton onClick={onBack} />
@@ -184,6 +198,7 @@ function ClusterPage({
           {busy ? "付けています…" : exists ? "この人に足す" : "名前を付ける"}
         </button>
       </form>
+      {!exists && <ChildCheck checked={isChild} onChange={setIsChild} />}
       <p className="note">
         {exists
           ? `「${name.trim()}」の顔として足します。`
@@ -203,7 +218,7 @@ function PersonPage({ id, onOpen, onBack }: { id: number; onOpen: OnOpen; onBack
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
-  const [reviewing, setReviewing] = useState(false);
+  const [mode, setMode] = useState<"photos" | "review" | "cover">("photos");
   const sentinel = useRef<HTMLDivElement>(null);
 
   const load = useCallback(
@@ -225,17 +240,17 @@ function PersonPage({ id, onOpen, onBack }: { id: number; onOpen: OnOpen; onBack
   );
 
   useEffect(() => {
-    if (!reviewing) load(0);
-  }, [load, reviewing]);
+    if (mode === "photos") load(0);
+  }, [load, mode]);
 
   useEffect(() => {
     const el = sentinel.current;
-    if (reviewing || !el || next == null || loading) return;
+    if (mode !== "photos" || !el || next == null || loading) return;
     // 中身だけがスクロールするので、その枠を基準にする（画面を基準にすると、枠の外の 800px 先が見えず、早めに読めない）
     const io = new IntersectionObserver((entries) => entries[0].isIntersecting && load(next), { root: pageScroller(), rootMargin: "800px" });
     io.observe(el);
     return () => io.disconnect();
-  }, [next, loading, load, reviewing]);
+  }, [next, loading, load, mode]);
 
   const rename = async () => {
     const to = prompt("新しい名前", name)?.trim();
@@ -274,23 +289,30 @@ function PersonPage({ id, onOpen, onBack }: { id: number; onOpen: OnOpen; onBack
       <BackButton onClick={onBack} />
       <div className="person-head">
         <PageTitle sub={total != null ? `${total.toLocaleString()}枚` : undefined}>{name || " "}</PageTitle>
-        {name && (
+      </div>
+      {name && (
+        <div className="person-actions">
           <button className="text-button" onClick={rename}>
             名前を変える
           </button>
-        )}
-      </div>
+          <button className="text-button" aria-expanded={mode === "cover"} onClick={() => setMode(mode === "cover" ? "photos" : "cover")}>
+            代表写真を変える
+          </button>
+        </div>
+      )}
       {note && <p className="note">{note}</p>}
       {error && <p className="error">{error}</p>}
       <div className="segmented" role="tablist" aria-label="表示">
-        <button role="tab" aria-selected={!reviewing} className={!reviewing ? "on" : ""} onClick={() => setReviewing(false)}>
+        <button role="tab" aria-selected={mode === "photos"} className={mode === "photos" ? "on" : ""} onClick={() => setMode("photos")}>
           写真
         </button>
-        <button role="tab" aria-selected={reviewing} className={reviewing ? "on" : ""} onClick={() => setReviewing(true)}>
+        <button role="tab" aria-selected={mode === "review"} className={mode === "review" ? "on" : ""} onClick={() => setMode("review")}>
           顔を確かめる
         </button>
       </div>
-      {reviewing ? (
+      {mode === "cover" ? (
+        <CoverPicker key={personId} personId={personId} />
+      ) : mode === "review" ? (
         <FaceReview personId={personId} name={name} onChanged={() => setNote("")} />
       ) : (
         <>
@@ -306,6 +328,91 @@ function PersonPage({ id, onOpen, onBack }: { id: number; onOpen: OnOpen; onBack
         </>
       )}
     </section>
+  );
+}
+
+// 代表写真を変える（ADR 0028）。写りの良い順に並べ、押した顔をすぐに代表にする
+function CoverPicker({ personId }: { personId: number }) {
+  const [data, setData] = useState<CoverCandidates | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  const load = useCallback(
+    async (offset: number) => {
+      try {
+        const res = await api.personCover(personId, offset, offset ? 36 : 12);
+        setData((prev) => (offset && prev ? { ...res, faces: [...prev.faces, ...res.faces] } : res));
+      } catch (err) {
+        setError(`読み込めませんでした（${(err as Error).message}）`);
+      }
+    },
+    [personId],
+  );
+
+  useEffect(() => {
+    load(0);
+  }, [load]);
+
+  const change = async (work: () => Promise<Partial<CoverCandidates>>, done: string) => {
+    setBusy(true);
+    setError("");
+    try {
+      const res = await work();
+      setData((prev) => prev && { ...prev, ...res });
+      setMessage(done);
+    } catch (err) {
+      setError(`変えられませんでした（${(err as Error).message}）`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!data) return error ? <p className="error">{error}</p> : <span className="spinner" aria-label="読み込み中" />;
+  const current = data.chosen ?? data.auto;
+  return (
+    <>
+      <p className="note" role="status">
+        {message || (data.chosen != null ? "代表写真は、自分で選んだものです。" : "代表写真は、自動で選んでいます。変えたい顔を押してください。")}
+        {!data.scored && "写りの良さはまだ調べていないので、顔の大きい順に並べています。"}
+      </p>
+      {error && <p className="error">{error}</p>}
+      <div className="faces">
+        {data.faces.map((f) => (
+          <button
+            key={f.id}
+            className={`face-choice${f.id === current ? " on" : ""}`}
+            aria-pressed={f.id === current}
+            aria-label={f.id === current ? "今の代表写真" : "この顔を代表写真にする"}
+            disabled={busy}
+            onClick={() => change(() => api.setCover(personId, f.id), "代表写真を変えました。")}
+          >
+            <FaceImage url={f.url} />
+            {f.id === data.auto && data.scored && <span className="face-sub">自動の1位</span>}
+          </button>
+        ))}
+      </div>
+      {data.next != null && (
+        <button className="row-button" onClick={() => load(data.next!)}>
+          もっと見る
+        </button>
+      )}
+      {data.chosen != null && (
+        <button className="row-button" disabled={busy} onClick={() => change(() => api.setCover(personId, null), "自動に戻しました。")}>
+          自動に戻す
+        </button>
+      )}
+      <ChildCheck
+        checked={data.is_child}
+        disabled={busy}
+        onChange={(v) =>
+          change(async () => {
+            await api.setChild(personId, v);
+            return api.personCover(personId); // 並びは、採点し直すまで顔の大きい順になる
+          }, v ? "「子ども」にしました。" : "「子ども」を外しました。")
+        }
+      />
+    </>
   );
 }
 
