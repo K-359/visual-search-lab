@@ -53,7 +53,7 @@ AWS を変える作業（デプロイ、CPU機での操作など）は、Claude 
 
 1. **見る**: `aws login --profile vsl` の後に `deploy/aws/security-check.sh`。Dependabot、Python・npm の部品、本番のイメージ、バックアップをまとめて出す。イメージの再スキャンを ECR に頼むほかは読み取りだけで、CPU機は止まったままでよい。
 2. **分ける**: 見つかった穴を、本番で使っている部品・機能に当たるかで分ける。当たらないものや直った版がないものは、理由を付けて待つ。`experiments/` は本番で動かないので、急がない。
-3. **部品を上げる**: `deploy/aws/update-packages.sh` で、範囲の中の最新にする。ベースイメージ（`app/Dockerfile`・`web/Dockerfile`）に新しいものがあれば、タグとダイジェストを書き換える。大きな版の上げは、変わった点を調べてからユーザーと決める。
+3. **部品を上げる**: `deploy/aws/update-packages.sh` で、範囲の中の最新にする。ベースイメージ（`app/Dockerfile`・`web/Dockerfile`）と PostgreSQL・Qdrant（`deploy/compose/compose.yaml`。PostgreSQL は `.github/workflows/ci.yml` も）に新しいものがあれば、タグとダイジェストを書き換える。Qdrant は、今の版で作ったデータを新しい版で開けることを使い捨てのコンテナで確かめる。大きな版の上げは、変わった点を調べてからユーザーと決める。
 4. **確かめてコミットする**: Python のテストと web のビルドを通し、合成データの画面を見る。上げる部品がなく OS の修正だけを入れるときは、`git commit --allow-empty` で新しいリビジョンにする（イメージのタグは上書きできないため）。
 5. **本番に当てる**: ユーザーの許可を取ってから、`OS_UPDATES=1 deploy/aws/release.sh`、スキャンの確認、バックアップ、`deploy.sh`、動きの確認（[デプロイ](#デプロイ)）。何も変わらない週は出さない。
 6. **CPU機の OS・Tailscale・Docker**: 5 と一緒に許可を取り、`/run/vsl-keep-awake` を置いて、SSM で `sudo dnf check-release-update` を見る。更新があれば `sudo dnf upgrade --releasever=latest -y` の後に再起動し、コンテナと Tailscale が戻ることを確かめる。Amazon Linux 2023 は、AMI の版に固定されていて自動では更新しない [要確認]。
