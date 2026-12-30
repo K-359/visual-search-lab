@@ -5,10 +5,13 @@ import { Grid, PageTitle, type OnOpen } from "./parts";
 import { pageScroller, scrollPageTop } from "./scroller";
 
 // ピープル（ADR 0025）。一覧 → 名前のない顔のまとまりに名前を付ける／名前を付けた人の写真を見る
-type View = { kind: "list" } | { kind: "cluster"; cluster: FaceCluster } | { kind: "person"; id: number };
+// 今どこを見ているかは App が持つ（ピープルのタブをもう一度押したら一覧へ戻すため）
+export type PeopleView = { kind: "list" } | { kind: "cluster"; cluster: FaceCluster } | { kind: "person"; id: number };
+export const PEOPLE_LIST: PeopleView = { kind: "list" };
 
-export function PeoplePage({ onOpen }: { onOpen: OnOpen }) {
-  const [view, setView] = useState<View>({ kind: "list" });
+type PeoplePageProps = { view: PeopleView; onView: (v: PeopleView) => void; onOpen: OnOpen };
+
+export function PeoplePage({ view, onView, onOpen }: PeoplePageProps) {
   const [people, setPeople] = useState<Person[] | null>(null);
   const [clusters, setClusters] = useState<FaceCluster[]>([]);
   const [error, setError] = useState("");
@@ -28,8 +31,18 @@ export function PeoplePage({ onOpen }: { onOpen: OnOpen }) {
     if (view.kind === "list") load();
   }, [view, load]);
 
-  const go = (v: View) => {
-    setView(v);
+  // 名前を保存している間にタブで一覧などへ移ったら、保存が終わっても人のページへ引き戻さない
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const go = (v: PeopleView) => {
+    if (!alive.current) return;
+    onView(v);
     scrollPageTop();
   };
 
@@ -38,13 +51,13 @@ export function PeoplePage({ onOpen }: { onOpen: OnOpen }) {
       <ClusterPage
         cluster={view.cluster}
         names={(people ?? []).map((p) => p.name)}
-        onBack={() => go({ kind: "list" })}
+        onBack={() => go(PEOPLE_LIST)}
         onNamed={(id) => go({ kind: "person", id })}
       />
     );
   }
   if (view.kind === "person") {
-    return <PersonPage id={view.id} onOpen={onOpen} onBack={() => go({ kind: "list" })} />;
+    return <PersonPage id={view.id} onOpen={onOpen} onBack={() => go(PEOPLE_LIST)} />;
   }
 
   return (

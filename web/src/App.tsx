@@ -15,7 +15,7 @@ import { Icon, type IconName } from "./icons";
 import { FilterSelect, Grid, PageTitle, type OnOpen } from "./parts";
 import { useGlassPill } from "./glassPill";
 import { pageScroller, scrollPageTop, useStatusBarTap } from "./scroller";
-import { PeoplePage } from "./People";
+import { PEOPLE_LIST, PeoplePage, type PeopleView } from "./People";
 import { formatEta, useProcessing, type Processing } from "./processing";
 import { Viewer } from "./Viewer";
 
@@ -44,20 +44,28 @@ export default function App() {
   const open: OnOpen = useCallback((images, index) => setViewing({ images, index }), []);
   const processing = useProcessing();
   useStatusBarTap();
+  const [peopleView, setPeopleView] = useState<PeopleView>(PEOPLE_LIST);
+  const [peopleVisit, setPeopleVisit] = useState(0); // 人のページからタブで一覧へ戻るたびに増やし、中身の枠を作り直す
+  // 今のタブをもう一度押したら、人のページなどを開いていれば一覧へ、一覧なら先頭へ戻る（iPhone の標準のタブバーと同じ）
   const pick = (t: Tab) => {
-    if (t === tab) scrollPageTop(true);
+    if (t === tab) {
+      if (t === "people" && peopleView.kind !== "list") setPeopleVisit((n) => n + 1);
+      else scrollPageTop(true);
+    }
+    setPeopleView(PEOPLE_LIST);
     setTab(t);
   };
   return (
     <>
       {/*
        * 中身の枠はタブごとに作り直す。同じ要素のままだと、iPhone は慣性のスクロールを次のタブに
-       * 持ち越し、読み込み中で枠がスクロールできない間に先頭へ戻した位置も効かず、前のタブの位置で出てスクロールできなくなる
+       * 持ち越し、読み込み中で枠がスクロールできない間に先頭へ戻した位置も効かず、前のタブの位置で出てスクロールできなくなる。
+       * 人のページからタブで一覧へ戻るときも、スクロールの途中で押せるので同じように作り直す
        */}
-      <main key={tab} className="page">
+      <main key={tab === "people" ? `people-${peopleVisit}` : tab} className="page">
         {tab === "search" && <SearchPage onOpen={open} similarTo={similarTo} onSimilarClear={() => setSimilarTo(null)} />}
         {tab === "photos" && <PhotosPage onOpen={open} />}
-        {tab === "people" && <PeoplePage onOpen={open} />}
+        {tab === "people" && <PeoplePage view={peopleView} onView={setPeopleView} onOpen={open} />}
         {tab === "upload" && <UploadPage onUploaded={processing.refresh} />}
         {tab === "status" && <StatusPage onOpen={open} processing={processing} />}
       </main>
