@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Image } from "./api";
 import { Icon } from "./icons";
+import { pageZoomed } from "./scroller";
 
 function formatTaken(iso: string | null) {
   if (!iso) return "撮影日時なし";
@@ -53,10 +54,15 @@ export function Viewer({
     }
   }, [images, index]);
 
-  // 横に50px以上（縦の1.5倍より大きく）動かしたら前後へ、下に100px以上動かしたら閉じる
+  // 横に50px以上（縦の1.5倍より大きく）動かしたら前後へ、下に100px以上動かしたら閉じる。
+  // 2本指で拡大するときと、拡大した写真の中を動かすときは、どちらもしない
   const touch = useRef<{ x: number; y: number } | null>(null);
+  const cancelTouch = () => {
+    touch.current = null;
+    setDragY(0);
+  };
   const onTouchStart = (e: React.TouchEvent) => {
-    if (e.touches.length !== 1) return;
+    if (e.touches.length !== 1 || pageZoomed()) return cancelTouch();
     touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
   };
   const onTouchMove = (e: React.TouchEvent) => {
@@ -87,6 +93,7 @@ export function Viewer({
       onTouchStart={onTouchStart}
       onTouchMove={onTouchMove}
       onTouchEnd={onTouchEnd}
+      onTouchCancel={cancelTouch}
     >
       <div className="viewer-top">
         <button className="glass round" onClick={onClose} aria-label="閉じる">

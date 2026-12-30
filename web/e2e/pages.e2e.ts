@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
 const TABS = ["検索", "写真", "ピープル", "追加", "状況"];
@@ -45,16 +46,19 @@ test("スクロールした後に別のタブへ移ると先頭から出て、�
   await app.scrollTo(300);
 });
 
+/** 指1本で (200, 300) から動かして離す */
+const swiper = (viewer: Locator) => async (dx: number, dy: number) => {
+  const at = (x: number, y: number) => [{ identifier: 1, clientX: x, clientY: y }];
+  await viewer.dispatchEvent("touchstart", { touches: at(200, 300), changedTouches: at(200, 300) });
+  await viewer.dispatchEvent("touchmove", { touches: at(200 + dx, 300 + dy), changedTouches: at(200 + dx, 300 + dy) });
+  await viewer.dispatchEvent("touchend", { touches: [], changedTouches: at(200 + dx, 300 + dy) });
+};
+
 test("写真を開き、スワイプで前後に移り、下へ引いて閉じる", async ({ app, page }) => {
   await app.go("写真");
   await page.locator(".cell").nth(1).click();
   const viewer = page.getByRole("dialog", { name: "写真" });
-  const swipe = async (dx: number, dy: number) => {
-    const at = (x: number, y: number) => [{ identifier: 1, clientX: x, clientY: y }];
-    await viewer.dispatchEvent("touchstart", { touches: at(200, 300), changedTouches: at(200, 300) });
-    await viewer.dispatchEvent("touchmove", { touches: at(200 + dx, 300 + dy), changedTouches: at(200 + dx, 300 + dy) });
-    await viewer.dispatchEvent("touchend", { touches: [], changedTouches: at(200 + dx, 300 + dy) });
-  };
+  const swipe = swiper(viewer);
   await expect(viewer).toContainText("2 / 120");
   await swipe(-120, 10);
   await expect(viewer).toContainText("3 / 120");
@@ -65,6 +69,35 @@ test("写真を開き、スワイプで前後に移り、下へ引いて閉じ�
   await expect(viewer).toContainText("2 / 120");
   await swipe(5, 160);
   await expect(viewer).toBeHidden();
+});
+
+// 2本指の拡大そのものはここではできないので、拡大の倍率と、拡大で画面全体の位置が動いた状態だけを作る
+test("写真を拡大している間は、見ている場所を戻さず、写真も移らない", async ({ app, page }) => {
+  await app.go("写真");
+  await page.locator(".cell").nth(1).click();
+  const viewer = page.getByRole("dialog", { name: "写真" });
+  const zoom = (scale: number) =>
+    page.evaluate((to) => {
+      Object.defineProperty(window.visualViewport, "scale", { value: to, configurable: true });
+      window.visualViewport!.dispatchEvent(new Event("resize"));
+    }, scale);
+  const windowTop = () => page.evaluate(() => window.scrollY);
+
+  await zoom(3);
+  await page.evaluate(() => {
+    document.body.style.minHeight = "3000px";
+    window.scrollTo(0, 200);
+  });
+  await page.waitForTimeout(600); // 戻す処理は 0.1〜0.4 秒後に動く
+  expect(await windowTop()).toBe(200);
+  await swiper(viewer)(-120, 10);
+  await swiper(viewer)(5, 160);
+  await expect(viewer).toContainText("2 / 120");
+
+  await zoom(1);
+  await expect.poll(windowTop).toBe(1); // 時計の所を押して先頭へ戻るための位置
+  await swiper(viewer)(-120, 10);
+  await expect(viewer).toContainText("3 / 120");
 });
 
 test("写真を追加すると、結果と処理の進み具合が出る", async ({ app, api, page }) => {

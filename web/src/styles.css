@@ -469,7 +469,7 @@ body::after { content: ""; display: block; height: 1px; }
   color: #fff;
   display: flex;
   flex-direction: column;
-  touch-action: pan-y pinch-zoom;
+  touch-action: pan-x pan-y pinch-zoom; /* pan-x がないと、拡大した写真を横に動かせない */
   animation: viewer-in 0.2s ease;
   /* ガラスは暗い背景に合わせて、ダークの見た目にそろえる */
   --ink: #fff;

@@ -21,6 +21,11 @@ export function scrollPageTop(smooth = false): void {
 /** 指を離してから、画面全体の弾みが戻りきるまでの時間 */
 const TOUCH_GRACE_MS = 700;
 
+/** 2本指で画面を拡大しているか（縮めたときの弾みの間も含む） */
+export function pageZoomed(): boolean {
+  return Math.abs((window.visualViewport?.scale ?? 1) - 1) > 0.01;
+}
+
 /** 画面全体は 1px 下げておく（画面のいちばん上を押すと iPhone が 0 に戻すのを合図にするため） */
 function parkWindow(): void {
   if (window.scrollY !== 1 || window.scrollX !== 0) window.scrollTo(0, 1);
@@ -49,9 +54,14 @@ export function useStatusBarTap(): void {
     // 置き直すのは、iPhone が 0 へ戻す動きが終わってから（途中で戻すと取り合う）
     const parkLater = (ms: number) => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(parkWindow, ms);
+      timer = window.setTimeout(() => {
+        if (!pageZoomed()) parkWindow();
+      }, ms);
     };
     const onScroll = () => {
+      // 拡大している間は、iPhone が見ている場所に合わせて画面全体の位置を動かす。1px に戻すと取り合って、
+      // 拡大した場所と左上を行き来してちらつく。拡大をやめたら置き直す（下の visualViewport の resize）
+      if (pageZoomed()) return window.clearTimeout(timer);
       if (window.scrollY <= 0) {
         if ((pageScroller()?.scrollTop ?? 0) > 0 && !byFinger()) scrollPageTop(true);
         parkLater(400);
@@ -59,13 +69,18 @@ export function useStatusBarTap(): void {
         parkLater(100);
       }
     };
+    const onZoom = () => {
+      if (!pageZoomed()) parkLater(100);
+    };
     parkWindow();
     const opts = { capture: true, passive: true } as const;
     window.addEventListener("scroll", onScroll, { passive: true });
+    window.visualViewport?.addEventListener("resize", onZoom);
     for (const type of ["touchstart", "touchend", "touchcancel"] as const) document.addEventListener(type, onTouch, opts);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("scroll", onScroll);
+      window.visualViewport?.removeEventListener("resize", onZoom);
       for (const type of ["touchstart", "touchend", "touchcancel"] as const) document.removeEventListener(type, onTouch, opts);
     };
   }, []);
